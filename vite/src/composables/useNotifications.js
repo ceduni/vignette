@@ -1,15 +1,17 @@
 // composables/useNotifications.js
-// Notifications backend + SSE temps réel
+// Backend notifications + real-time SSE
 import { ref, computed, watch } from "vue";
 import { apiFetch } from "../api/rest";
 import { useAuth } from "./useAuth";
 import { useSSE } from "./useSSE";
+import { useToast } from "./useToast";
 
-const notifications = ref([]);   // liste complète
+const notifications = ref([]);   // full list
 const initialized   = ref(false);
 
 export function useNotifications() {
   const { currentUser, isAuthenticated } = useAuth();
+  const toast = useToast();
 
   // ── Computed ──────────────────────────────────────────────────────────────
   const unreadCount = computed(() =>
@@ -18,7 +20,7 @@ export function useNotifications() {
 
   const hasUnread = computed(() => unreadCount.value > 0);
 
-  // Groupées par date pour l'affichage
+  // Grouped by date for display
   const grouped = computed(() => {
     const today     = new Date(); today.setHours(0,0,0,0);
     const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
@@ -40,7 +42,7 @@ export function useNotifications() {
       notifications.value = Array.isArray(data) ? data : (data.content ?? []);
       initialized.value = true;
     } catch {
-      // silencieux — on réessaie via SSE
+      // silent — retried via SSE
     }
   }
 
@@ -93,12 +95,14 @@ export function useNotifications() {
 
   // ── SSE ───────────────────────────────────────────────────────────────────
   const { connect, disconnect, connected } = useSSE("/api/notifications/stream", {
+    // New real-time notification: added to the list and announced with a toast.
     onMessage(data) {
       if (!data?.id) return;
-      // Ajouter en tête si pas déjà présente
+      // Prepend if not already present
       const exists = notifications.value.some(n => n.id === data.id);
       if (!exists) {
         notifications.value = [data, ...notifications.value];
+        toast.info(data.message || labelForType(data.type), 5000);
       }
     },
   });
@@ -116,13 +120,13 @@ export function useNotifications() {
     initialized.value = false;
   }
 
-  // Se (re)connecte quand l'utilisateur change
+  // (Re)connect when the user changes
   watch(() => currentUser.value?.username, (username) => {
     teardown();
     if (username) init();
   });
 
-  // ── Helpers affichage ─────────────────────────────────────────────────────
+  // ── Display helpers ───────────────────────────────────────────────────────
   function iconForType(type) {
     switch (type) {
       case "NEW_SCENARIO_IN_FOLLOWED_LANGUAGE": return "scenario";

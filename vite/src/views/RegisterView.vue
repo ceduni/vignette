@@ -16,7 +16,6 @@ const form = ref({
 
 const error = ref("");
 const loading = ref(false);
-const success = ref("");
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -51,7 +50,6 @@ async function submit() {
 
   loading.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     await register({
@@ -60,15 +58,13 @@ async function submit() {
       password: form.value.password,
     });
 
-    success.value = "Account created successfully. You can now log in.";
-    toast.success("Account created successfully.");
+    toast.success("Account created successfully. You can now log in.");
 
     setTimeout(() => {
       router.push("/login");
     }, 700);
   } catch (e) {
-    error.value = e.message;
-    toast.error(e.message || "Registration failed.");
+    error.value = e.message || "Registration failed.";
   } finally {
     loading.value = false;
   }
@@ -113,10 +109,6 @@ async function submit() {
         <button type="submit" :disabled="loading || !isFormValid" class="btn btn--primary">
           {{ loading ? "Creating..." : "Create account" }}
         </button>
-
-        <BaseAlert v-if="success" type="success">
-          {{ success }}
-        </BaseAlert>
 
         <BaseAlert v-if="error" type="error">
           {{ error }}

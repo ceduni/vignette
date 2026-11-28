@@ -10,7 +10,7 @@ public record LanguageDto(
         @Schema(description = "Language name", example = "English")
         String name,
 
-        @Schema(description = "Language level", examples = {"Dialect", "Language", "Family"})
+        @Schema(description = "Classification level: language, dialect or family.", example = "language")
         String level,
 
         @Schema(description = "Is book-kept. Indicates if a particular classification isn't accepted anymore because of reanalysing its classification.")
@@ -25,7 +25,7 @@ public record LanguageDto(
         @Schema(description = "Longitude")
         Float longitude,
 
-        @Schema(description = "Country in which the language is/was present IDs")
+        @Schema(description = "Space-separated ISO codes of the countries where the language is or was spoken.", example = "MA DZ")
         String countryIds,
 
         @Schema(description = "Description of the language")

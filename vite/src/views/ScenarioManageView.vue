@@ -17,6 +17,7 @@ import {
   reviewAccreditationRequest,
 } from "../api/community";
 import {useAuth} from "../composables/useAuth";
+import {useToast} from "../composables/useToast";
 import TagAutocompleteInput from "@/components/TagAutocompleteInput.vue";
 
 const props = defineProps({
@@ -27,7 +28,7 @@ const {currentUser, isAdmin, loadMe} = useAuth();
 
 const loading = ref(false);
 const error = ref("");
-const success = ref("");
+const toast = useToast();
 
 const scenario = ref(null);
 const thumbnails = ref([]);
@@ -113,7 +114,6 @@ async function saveMetadata() {
 
   savingMetadata.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     scenario.value = await updateScenarioMetadata(props.id, {
@@ -121,9 +121,9 @@ async function saveMetadata() {
       description: metadataForm.value.description,
       tags: metadataForm.value.tags,
     });
-    success.value = "Scenario metadata saved.";
+    toast.success("Scenario metadata saved.");
   } catch (e) {
-    error.value = e.message || "Failed to save scenario metadata.";
+    toast.error(e.message || "Failed to save scenario metadata.");
   } finally {
     savingMetadata.value = false;
   }
@@ -164,7 +164,6 @@ async function loadGovernance() {
 async function loadAll() {
   loading.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     await loadMe();
@@ -182,7 +181,6 @@ async function saveStoryboard() {
 
   savingStoryboard.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     scenario.value = await updateScenarioStoryboard(props.id, {
@@ -190,9 +188,9 @@ async function saveStoryboard() {
       preset: String(storyboardForm.value.preset || "GRID_3").toUpperCase(),
       columns: Number(storyboardForm.value.columns || 3),
     });
-    success.value = "Storyboard settings saved.";
+    toast.success("Storyboard settings saved.");
   } catch (e) {
-    error.value = e.message || "Failed to save storyboard settings.";
+    toast.error(e.message || "Failed to save storyboard settings.");
   } finally {
     savingStoryboard.value = false;
   }
@@ -201,13 +199,12 @@ async function saveStoryboard() {
 async function publishCurrentScenario() {
   publishing.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     scenario.value = await publishScenario(props.id);
-    success.value = "Scenario published.";
+    toast.success("Scenario published.");
   } catch (e) {
-    error.value = e.message || "Failed to publish scenario.";
+    toast.error(e.message || "Failed to publish scenario.");
   } finally {
     publishing.value = false;
   }
@@ -215,23 +212,21 @@ async function publishCurrentScenario() {
 
 async function reviewRequest(requestId, approved) {
   error.value = "";
-  success.value = "";
 
   try {
     await reviewAccreditationRequest(requestId, {
       approved,
       reviewNote: approved ? "Approved from scenario management." : "Rejected from scenario management.",
     });
-    success.value = approved ? "Request approved." : "Request rejected.";
+    toast.success(approved ? "Request approved." : "Request rejected.");
     await loadGovernance();
   } catch (e) {
-    error.value = e.message || "Failed to review request.";
+    toast.error(e.message || "Failed to review request.");
   }
 }
 
 async function submitGrant() {
   error.value = "";
-  success.value = "";
 
   try {
     await grantAccreditation({
@@ -242,12 +237,12 @@ async function submitGrant() {
       note: grantForm.value.note,
     });
 
-    success.value = "Accreditation granted.";
+    toast.success("Accreditation granted.");
     grantForm.value.userId = "";
     grantForm.value.note = "";
     await loadGovernance();
   } catch (e) {
-    error.value = e.message || "Failed to grant accreditation.";
+    toast.error(e.message || "Failed to grant accreditation.");
   }
 }
 
@@ -281,7 +276,6 @@ onMounted(loadAll);
       </div>
 
       <p v-if="error" class="error">{{ error }}</p>
-      <p v-if="success" class="success">{{ success }}</p>
 
       <div v-if="loading" class="loader-block">
         <span class="loader-spinner"></span>

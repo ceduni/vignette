@@ -3,7 +3,7 @@ package org.titiplex.api.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.titiplex.persistence.model.Thumbnail;
 
-@Schema(description = "Thumbnail row information with storyboard metadata")
+@Schema(name = "ThumbnailRow", description = "Thumbnail row information with storyboard metadata")
 public record ThumbnailRowDto(
         @Schema(description = "Unique thumbnail identifier")
         Long id,

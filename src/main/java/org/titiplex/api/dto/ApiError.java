@@ -2,7 +2,7 @@ package org.titiplex.api.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Standard API error response")
+@Schema(name = "ApiError", description = "Standard API error response")
 public record ApiError(
         @Schema(example = "2026-03-18T14:00:00Z")
         String timestamp,

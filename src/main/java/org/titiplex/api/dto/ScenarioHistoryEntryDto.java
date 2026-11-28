@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
 
-@Schema(name = "ScenarioHistoryEntryDto", description = "A single entry in a scenario's change history.")
+@Schema(name = "ScenarioHistoryEntry", description = "A single entry in a scenario's change history.")
 public record ScenarioHistoryEntryDto(
         @Schema(description = "ID of the history entry.")
         Long id,

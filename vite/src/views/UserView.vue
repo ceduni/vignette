@@ -2,6 +2,7 @@
 import {computed, onMounted, ref} from "vue";
 import {fetchMyProfile, updateMyProfile} from "../api/users";
 import {useAuth} from "../composables/useAuth";
+import {useToast} from "../composables/useToast";
 
 const {currentUser} = useAuth();
 
@@ -15,8 +16,7 @@ const profile = ref({
 });
 
 const roles = ref([]);
-const error = ref("");
-const success = ref("");
+const toast = useToast();
 const loading = ref(false);
 
 const initials = computed(() => {
@@ -39,8 +39,6 @@ async function loadProfile() {
 
 async function save() {
   loading.value = true;
-  error.value = "";
-  success.value = "";
   try {
     await updateMyProfile({
       displayName: profile.value.displayName,
@@ -51,10 +49,10 @@ async function save() {
           .split("\n").map(s => s.trim()).filter(Boolean),
       profilePublic: profile.value.profilePublic,
     });
-    success.value = "Saved.";
+    toast.success("Profile saved.");
     await loadProfile();
   } catch (e) {
-    error.value = e.message;
+    toast.error(e.message || "Failed to save profile.");
   } finally {
     loading.value = false;
   }
@@ -123,10 +121,6 @@ onMounted(loadProfile);
             <button class="btn btn--primary" @click="save" :disabled="loading">
               {{ loading ? "Saving…" : "Save changes" }}
             </button>
-            <Transition name="fade">
-              <span v-if="success" class="success">{{ success }}</span>
-            </Transition>
-            <span v-if="error" class="error">{{ error }}</span>
           </div>
         </div>
       </div>

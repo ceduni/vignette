@@ -1,11 +1,12 @@
 <script setup>
 import {onMounted, ref} from "vue";
+import {useToast} from "../composables/useToast";
 import AdminWorkspaceShell from "../components/admin/AdminWorkspaceShell.vue";
 import {fetchLanguage, fetchLanguages, updateLanguage} from "../api/languages";
 
 const loading = ref(false);
 const error = ref("");
-const success = ref("");
+const toast = useToast();
 
 const query = ref("");
 const results = ref([]);
@@ -42,7 +43,6 @@ async function searchLanguages() {
 async function openLanguage(id) {
   loading.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     const lang = await fetchLanguage(id);
@@ -67,7 +67,6 @@ async function saveLanguage() {
 
   loading.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     selected.value = await updateLanguage(selected.value.id, {
@@ -79,9 +78,9 @@ async function saveLanguage() {
       latitude: form.value.latitude === "" ? null : Number(form.value.latitude),
       longitude: form.value.longitude === "" ? null : Number(form.value.longitude),
     });
-    success.value = "Language updated.";
+    toast.success("Language updated.");
   } catch (e) {
-    error.value = e.message || "Failed to update language.";
+    toast.error(e.message || "Failed to update language.");
   } finally {
     loading.value = false;
   }
@@ -105,7 +104,6 @@ onMounted(searchLanguages);
       </div>
 
       <p v-if="error" class="error">{{ error }}</p>
-      <p v-if="success" class="success">{{ success }}</p>
 
       <div class="admin-grid">
         <section class="card">

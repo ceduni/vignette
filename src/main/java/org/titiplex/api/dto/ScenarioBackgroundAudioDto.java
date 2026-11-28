@@ -20,7 +20,9 @@ public record ScenarioBackgroundAudioDto(
         String sourceUrl,
         @Schema(description = "Whether this audio is used by the scenario player")
         boolean active,
+        @Schema(description = "Playback volume, from 0 to 100.", example = "60", minimum = "0", maximum = "100")
         Integer volume,
+        @Schema(description = "Whether the ambience loops.")
         Boolean loop
 ) {
 }

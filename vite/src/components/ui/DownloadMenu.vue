@@ -9,7 +9,7 @@ defineProps({
   align: {type: String, default: "right"},
   placement: {type: String, default: "down"},
 });
-const emit = defineEmits(["svg", "zip"]);
+const emit = defineEmits(["svg", "zip", "html"]);
 
 const open = ref(false);
 const root = ref(null);
@@ -74,6 +74,10 @@ onBeforeUnmount(close);
       <button type="button" class="dl-menu__item" role="menuitem" @click="choose('zip')">
         <strong>ZIP</strong>
         <span>Image + audio</span>
+      </button>
+      <button type="button" class="dl-menu__item" role="menuitem" @click="choose('html')">
+        <strong>HTML</strong>
+        <span>View in browser</span>
       </button>
     </div>
   </div>

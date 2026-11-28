@@ -1,13 +1,14 @@
 <script setup>
 import {computed, onMounted, ref} from "vue";
 import {RouterLink} from "vue-router";
+import {useToast} from "../composables/useToast";
 import AdminWorkspaceShell from "../components/admin/AdminWorkspaceShell.vue";
 import {fetchAdminScenarios, updateAdminScenarioVisibility} from "../api/admin";
 
 const loading = ref(false);
 const savingScenarioId = ref(null);
 const error = ref("");
-const success = ref("");
+const toast = useToast();
 const scenarios = ref([]);
 const query = ref("");
 
@@ -31,7 +32,6 @@ const filteredScenarios = computed(() => {
 async function loadScenarios() {
   loading.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     const rows = await fetchAdminScenarios();
@@ -57,7 +57,6 @@ function visibilityTone(status) {
 async function saveVisibility(scenario) {
   savingScenarioId.value = scenario.id;
   error.value = "";
-  success.value = "";
 
   try {
     const updated = await updateAdminScenarioVisibility(
@@ -73,9 +72,9 @@ async function saveVisibility(scenario) {
       };
     }
 
-    success.value = `Visibility updated for scenario #${updated.id}.`;
+    toast.success(`Visibility updated for scenario #${updated.id}.`);
   } catch (e) {
-    error.value = e.message || "Failed to update scenario visibility.";
+    toast.error(e.message || "Failed to update scenario visibility.");
   } finally {
     savingScenarioId.value = null;
   }
@@ -106,7 +105,6 @@ onMounted(loadScenarios);
       </div>
 
       <p v-if="error" class="error">{{ error }}</p>
-      <p v-if="success" class="success">{{ success }}</p>
 
       <div v-if="loading" class="loader-block">
         <span class="loader-spinner"></span>

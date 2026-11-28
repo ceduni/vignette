@@ -5,7 +5,9 @@ import { buildApiUrl } from "../../api/rest";
 import { buildStoryboardItems, storyboardItemStyle } from "../../utils/scenarioStoryboard.js";
 import { downloadAllScenesSvg, downloadSceneSvg } from "../../utils/sceneDownload.js";
 import { downloadSceneZip, downloadScenarioZip } from "../../utils/scenarioExport.js";
+import { viewSceneHtml, viewScenarioHtml } from "../../utils/scenarioHtmlView.js";
 import DownloadMenu from "../ui/DownloadMenu.vue";
+import { useToast } from "../../composables/useToast";
 
 const props = defineProps({
   scenario: { type: Object, default: null },
@@ -468,7 +470,7 @@ function onKeyDown(e) {
 }
 
 const downloading = ref(false);
-const downloadError = ref("");
+const toast = useToast();
 
 const downloadLabel = computed(() =>
   viewMode.value === "scene" || totalScenes.value <= 1 ? "Download" : "Download all");
@@ -476,12 +478,14 @@ const downloadLabel = computed(() =>
 async function download(format) {
   if (downloading.value || !thumbnails.value.length) return;
   downloading.value = true;
-  downloadError.value = "";
   const scenario = props.scenario;
   const title = scenario?.title ?? "scenario";
   const single = viewMode.value === "scene" && currentThumb.value;
   try {
-    if (format === "zip") {
+    if (format === "html") {
+      if (single) await viewSceneHtml(scenario, currentThumb.value, currentIndex.value + 1);
+      else await viewScenarioHtml(scenario, thumbnails.value);
+    } else if (format === "zip") {
       if (single) await downloadSceneZip(scenario, currentThumb.value, currentIndex.value + 1);
       else await downloadScenarioZip(scenario, thumbnails.value);
     } else if (single) {
@@ -490,7 +494,7 @@ async function download(format) {
       await downloadAllScenesSvg(title, thumbnails.value);
     }
   } catch (e) {
-    downloadError.value = `Download failed: ${e?.message || "unknown error"}`;
+    toast.error(`${format === "html" ? "Could not open the scenario" : "Download failed"}: ${e?.message || "unknown error"}`);
   } finally {
     downloading.value = false;
   }
@@ -586,6 +590,7 @@ onUnmounted(() => {
                 :title="viewMode === 'scene' ? 'Download this scene' : 'Download every scene'"
                 @svg="download('svg')"
                 @zip="download('zip')"
+                @html="download('html')"
               />
 
               <button
@@ -609,8 +614,6 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
-
-          <p v-if="downloadError" class="reader-download-error" role="alert">{{ downloadError }}</p>
 
           <div v-if="viewMode === 'scene'" class="reader-progress-bar">
             <div
@@ -1002,14 +1005,6 @@ onUnmounted(() => {
 }
 
 .reader-btn:disabled { opacity: 0.6; cursor: progress; }
-
-.reader-download-error {
-  margin: 0;
-  padding: 0.5rem 1.5rem;
-  color: #b42318;
-  font-size: 0.8rem;
-  font-weight: 600;
-}
 
 .reader-btn--primary {
   background: var(--primary);

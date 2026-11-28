@@ -1,5 +1,6 @@
 <script setup>
 import {computed, onMounted, ref} from "vue";
+import {useToast} from "../composables/useToast";
 import AdminWorkspaceShell from "../components/admin/AdminWorkspaceShell.vue";
 import {
   fetchAccreditationRequests,
@@ -10,7 +11,7 @@ import {
 
 const loading = ref(false);
 const error = ref("");
-const success = ref("");
+const toast = useToast();
 
 const permissionType = ref("COMMUNITY_REVIEW");
 const requests = ref([]);
@@ -42,7 +43,6 @@ function statusTone(status) {
 async function loadAll() {
   loading.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     requests.value = await fetchAccreditationRequests(
@@ -65,23 +65,21 @@ async function loadAll() {
 
 async function reviewRequest(requestId, approved) {
   error.value = "";
-  success.value = "";
 
   try {
     await reviewAccreditationRequest(requestId, {
       approved,
       reviewNote: approved ? "Approved by admin." : "Rejected by admin.",
     });
-    success.value = approved ? "Request approved." : "Request rejected.";
+    toast.success(approved ? "Request approved." : "Request rejected.");
     await loadAll();
   } catch (e) {
-    error.value = e.message || "Failed to review request.";
+    toast.error(e.message || "Failed to review request.");
   }
 }
 
 async function submitGrant() {
   error.value = "";
-  success.value = "";
 
   try {
     await grantAccreditation({
@@ -92,12 +90,12 @@ async function submitGrant() {
       note: grantForm.value.note,
     });
 
-    success.value = "Accreditation granted.";
+    toast.success("Accreditation granted.");
     grantForm.value.userId = "";
     grantForm.value.note = "";
     await loadAll();
   } catch (e) {
-    error.value = e.message || "Failed to grant accreditation.";
+    toast.error(e.message || "Failed to grant accreditation.");
   }
 }
 
@@ -130,7 +128,6 @@ onMounted(loadAll);
       </div>
 
       <p v-if="error" class="error">{{ error }}</p>
-      <p v-if="success" class="success">{{ success }}</p>
 
       <div v-if="loading" class="loader-block">
         <span class="loader-spinner"></span>

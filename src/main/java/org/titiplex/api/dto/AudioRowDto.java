@@ -2,7 +2,7 @@ package org.titiplex.api.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(name = "AudioRow", description = "Audio file Metadata.")
+@Schema(name = "AudioRow", description = "An audio take attached to a scene, with its marker and annotation.")
 public record AudioRowDto(
         @Schema(description = "Audio file ID (unique).")
         Long id,
@@ -22,8 +22,11 @@ public record AudioRowDto(
         Double markerY,
         @Schema(description = "Label of the audio marker.", example = "Person number 1")
         String markerLabel,
+        @Schema(description = "Transcription of what is said.", example = "Azul fellawen")
         String transcription,
+        @Schema(description = "Word-by-word gloss.", example = "hello on.you.PL")
         String gloss,
+        @Schema(description = "Free translation.", example = "Hello everyone")
         String freeTranslation
 ) {
 }

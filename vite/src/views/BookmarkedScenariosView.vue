@@ -433,6 +433,7 @@ onMounted(load);
                 :busy="downloadingScenarioId === s.id"
                 @svg="downloadScenario(s, 'svg')"
                 @zip="downloadScenario(s, 'zip')"
+                @html="downloadScenario(s, 'html')"
               />
               <button
                 type="button"

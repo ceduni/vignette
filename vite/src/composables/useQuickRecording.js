@@ -32,7 +32,6 @@ export function useQuickRecording(options = {}) {
     const quickRecordingTitle = ref("");
     const quickRecordingBlob = ref(null);
     const quickRecordingMimeType = ref("audio/webm");
-    const quickRecordingError = ref("");
     const quickRecordingUploading = ref(false);
     const quickRecordingTargetThumbId = ref(null);
     const quickRecordingVoiceId = ref(null);
@@ -55,12 +54,12 @@ export function useQuickRecording(options = {}) {
         );
     }
 
+    // Closes the quick recording dialog and resets its pending state.
     function closeQuickRecordingDialog() {
         quickRecordingDialogOpen.value = false;
         quickRecordingTitle.value = "";
         quickRecordingBlob.value = null;
         quickRecordingMimeType.value = "audio/webm";
-        quickRecordingError.value = "";
         quickRecordingTargetThumbId.value = null;
         quickRecordingVoiceId.value = null;
         quickRecordingCreatedDraft.value = false;
@@ -89,8 +88,9 @@ export function useQuickRecording(options = {}) {
         quickMediaStream = await navigator.mediaDevices.getUserMedia({audio: true});
     }
 
+    // Starts recording a take for a scene, creating a draft voice if needed.
+    // If the microphone cannot be started, the draft voice is removed and the selection restored.
     async function startQuickRecording(thumb, requestedVoice = null, {speaker: requestedSpeaker = null, preferSelected = true} = {}) {
-        quickRecordingError.value = "";
         quickRecordingBlob.value = null;
 
         const {voice, created} = ensureVoiceForRecording(thumb, requestedVoice, requestedSpeaker, {preferSelected});
@@ -142,8 +142,7 @@ export function useQuickRecording(options = {}) {
             quickRecordingTargetThumbId.value = null;
             quickRecordingVoiceId.value = null;
             quickRecordingCreatedDraft.value = false;
-            quickRecordingError.value = e.message || "Unable to start quick recording.";
-            toast.error(quickRecordingError.value);
+            toast.error(e.message || "Unable to start quick recording.");
         }
     }
 
@@ -239,9 +238,8 @@ export function useQuickRecording(options = {}) {
         });
     }
 
+    // Saves the recorded take on its scene (locally in sandbox / emergency mode, otherwise uploaded).
     async function confirmQuickRecordingUpload() {
-        quickRecordingError.value = "";
-
         try {
             const targetThumb = thumbnails.value.find(
                 (thumb) => String(thumb.id) === String(quickRecordingTargetThumbId.value ?? selectedThumb.value?.id ?? "")
@@ -286,8 +284,7 @@ export function useQuickRecording(options = {}) {
             closeQuickRecordingDialog();
 
         } catch (e) {
-            quickRecordingError.value = e.message || "Failed to upload quick recording.";
-            toast.error(quickRecordingError.value);
+            toast.error(e.message || "Failed to upload quick recording.");
         } finally {
             quickRecordingUploading.value = false;
         }
@@ -394,7 +391,6 @@ export function useQuickRecording(options = {}) {
         quickRecordingTitle,
         quickRecordingBlob,
         quickRecordingMimeType,
-        quickRecordingError,
         quickRecordingUploading,
         quickRecordingTargetThumbId,
         quickRecordingVoiceId,

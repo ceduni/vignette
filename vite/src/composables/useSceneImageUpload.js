@@ -43,17 +43,14 @@ export function useSceneImageUpload(options = {}) {
         fileBaseName,
     } = options;
 
-    const uploadError = ref("");
-    const uploadSuccess = ref("");
     const uploadFiles = ref([]);
     const uploadDragOver = ref(false);
     const uploadingProgress = ref(0);
     const uploadDialogOpen = ref(false);
     const vignetteMakerOpen = ref(false);
 
+    // Opens the scene image upload dialog.
     function openUploadDialog() {
-        uploadError.value = "";
-        uploadSuccess.value = "";
         uploadDialogOpen.value = true;
     }
 
@@ -89,13 +86,12 @@ export function useSceneImageUpload(options = {}) {
         uploadFiles.value = [...uploadFiles.value, {file, title: defaultTitle, previewUrl, sceneJson}];
     }
 
+    // Queues the supported image files for upload; unsupported files are skipped with a toast.
     function addUploadFiles(fileList) {
-        uploadError.value = "";
         const files = Array.from(fileList);
         const incoming = files.filter(isSceneImageFile);
         if (files.length && !incoming.length) {
             const message = `No usable scene image found. Try ${IMAGE_IMPORT_FORMATS_LABEL}.`;
-            uploadError.value = message;
             toast.error(message);
             return;
         }
@@ -125,13 +121,12 @@ export function useSceneImageUpload(options = {}) {
         uploadFiles.value = uploadFiles.value.filter((_, i) => i !== index);
     }
 
+    // Uploads the queued images as new scenes (kept local in sandbox / emergency mode),
+    // then reloads the scenes and closes the dialog. Results are reported with toasts.
     async function uploadImage() {
-        uploadError.value = "";
-        uploadSuccess.value = "";
-
         const entries = uploadFiles.value;
         if (!entries.length) {
-            uploadError.value = `Choose an image first. Supported formats: ${IMAGE_IMPORT_FORMATS_LABEL}.`;
+            toast.error(`Choose an image first. Supported formats: ${IMAGE_IMPORT_FORMATS_LABEL}.`);
             return;
         }
 
@@ -188,7 +183,6 @@ export function useSceneImageUpload(options = {}) {
             closeUploadDialog();
         } catch (e) {
             const message = imageUploadErrorMessage(e);
-            uploadError.value = message;
             toast.error(message);
         } finally {
             uploadingProgress.value = 0;
@@ -196,8 +190,6 @@ export function useSceneImageUpload(options = {}) {
     }
 
     return {
-        uploadError,
-        uploadSuccess,
         uploadFiles,
         uploadDragOver,
         uploadingProgress,

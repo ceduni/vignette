@@ -32,7 +32,8 @@ export function saveBlob(blob, fileName) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function blobToDataUrl(blob) {
+// Reads a blob as a base64 data URL (used to embed images and audio in exports).
+export function blobToDataUrl(blob) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);

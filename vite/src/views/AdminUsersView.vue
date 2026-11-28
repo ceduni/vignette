@@ -1,12 +1,13 @@
 <script setup>
 import {computed, onMounted, ref} from "vue";
+import {useToast} from "../composables/useToast";
 import AdminWorkspaceShell from "../components/admin/AdminWorkspaceShell.vue";
 import {fetchAdminUsers, updateAdminUserRoles} from "../api/admin";
 
 const loading = ref(false);
 const savingUserId = ref(null);
 const error = ref("");
-const success = ref("");
+const toast = useToast();
 const users = ref([]);
 const query = ref("");
 
@@ -58,7 +59,6 @@ function normalizeDraftRoles(user) {
 async function loadUsers() {
   loading.value = true;
   error.value = "";
-  success.value = "";
 
   try {
     const rows = await fetchAdminUsers();
@@ -131,7 +131,6 @@ function rolesChanged(user) {
 async function saveRoles(user) {
   savingUserId.value = user.id;
   error.value = "";
-  success.value = "";
 
   try {
     const updated = await updateAdminUserRoles(user.id, sanitizedRolesForSave(user));
@@ -148,9 +147,9 @@ async function saveRoles(user) {
       };
     }
 
-    success.value = `Roles updated for ${updated.username}.`;
+    toast.success(`Roles updated for ${updated.username}.`);
   } catch (e) {
-    error.value = e.message || "Failed to update user roles.";
+    toast.error(e.message || "Failed to update user roles.");
   } finally {
     savingUserId.value = null;
   }
@@ -181,7 +180,6 @@ onMounted(loadUsers);
       </div>
 
       <p v-if="error" class="error">{{ error }}</p>
-      <p v-if="success" class="success">{{ success }}</p>
 
       <div v-if="loading" class="loader-block">
         <span class="loader-spinner"></span>

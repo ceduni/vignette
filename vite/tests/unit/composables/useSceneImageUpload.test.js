@@ -53,12 +53,10 @@ describe("useSceneImageUpload", () => {
         URL.revokeObjectURL = originalRevokeObjectURL;
     });
 
-    it("openUploadDialog clears errors and opens the dialog", () => {
+    it("openUploadDialog opens the dialog", () => {
         const {api} = setup();
-        api.uploadError.value = "boom";
         api.openUploadDialog();
         expect(api.uploadDialogOpen.value).toBe(true);
-        expect(api.uploadError.value).toBe("");
     });
 
     it("onImageChange adds supported image files and rejects unsupported ones", () => {
@@ -72,12 +70,12 @@ describe("useSceneImageUpload", () => {
     });
 
     it("onImageChange reports an error when nothing usable was picked", () => {
-        const {api} = setup();
+        const {api, deps} = setup();
 
         api.onImageChange({target: {files: [makeFile("notes.txt", "text/plain")], value: "x"}});
 
         expect(api.uploadFiles.value).toHaveLength(0);
-        expect(api.uploadError.value).toMatch(/No usable scene image/);
+        expect(deps.toast.error).toHaveBeenCalledWith(expect.stringMatching(/No usable scene image/));
     });
 
     it("removeUploadEntry removes the entry and revokes its preview URL", () => {
@@ -124,9 +122,9 @@ describe("useSceneImageUpload", () => {
     });
 
     it("uploadImage errors out when no files are queued", async () => {
-        const {api} = setup();
+        const {api, deps} = setup();
         await api.uploadImage();
-        expect(api.uploadError.value).toMatch(/Choose an image first/);
+        expect(deps.toast.error).toHaveBeenCalledWith(expect.stringMatching(/Choose an image first/));
     });
 
     it("uploadImage adds local thumbnails directly in sandbox mode", async () => {
@@ -174,8 +172,7 @@ describe("useSceneImageUpload", () => {
 
         await api.uploadImage();
 
-        expect(api.uploadError.value).toMatch(/too large/);
-        expect(deps.toast.error).toHaveBeenCalled();
+        expect(deps.toast.error).toHaveBeenCalledWith(expect.stringMatching(/too large/));
         expect(api.uploadingProgress.value).toBe(0);
     });
 

@@ -12,6 +12,7 @@ import java.util.List;
  * @param likedScenarioIds      IDs of scenarios the user has liked
  * @param bookmarkedScenarioIds IDs of scenarios the user has bookmarked
  */
+@Schema(name = "MyScenarioInteractions", description = "Every scenario the current user has liked or bookmarked.")
 public record MyScenarioInteractionsDto(
         @Schema(description = "IDs of scenarios the authenticated user has liked")
         List<Long> likedScenarioIds,

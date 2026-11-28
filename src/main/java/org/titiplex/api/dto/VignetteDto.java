@@ -3,7 +3,7 @@ package org.titiplex.api.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.titiplex.persistence.model.Thumbnail;
 
-@Schema(description = "A scene image made with the Vignette Maker, with the drawing needed to edit it again")
+@Schema(name = "Vignette", description = "A scene image made with the Vignette Maker, with the drawing needed to edit it again")
 public record VignetteDto(
         @Schema(description = "ID of the scene image (thumbnail)", example = "42")
         Long thumbnailId,

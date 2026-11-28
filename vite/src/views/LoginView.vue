@@ -44,8 +44,7 @@ async function submit() {
     toast.success("Logged in successfully.");
     router.push(route.query.redirect || "/");
   } catch (e) {
-    error.value = e.message;
-    toast.error(e.message || "Login failed.");
+    error.value = e.message || "Login failed.";
   } finally {
     loading.value = false;
   }

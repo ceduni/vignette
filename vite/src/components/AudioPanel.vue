@@ -22,8 +22,6 @@ const toast = useToast();
 
 const audioTitle = ref("");
 const audioFile = ref(null);
-const audioErr = ref("");
-const audioSuccess = ref("");
 const isRecording = ref(false);
 const focusedDiscussionAudioId = ref(null);
 
@@ -36,11 +34,6 @@ function togglePanel() {
 let mediaRecorder = null;
 let chunks = [];
 let recordedBlob = null;
-
-function resetFormMessages() {
-  audioErr.value = "";
-  audioSuccess.value = "";
-}
 
 function onFileChange(event) {
   audioFile.value = event.target.files?.[0] ?? null;
@@ -91,7 +84,6 @@ async function ensureRecorder() {
 }
 
 async function startRecording() {
-  resetFormMessages();
   recordedBlob = null;
 
   try {
@@ -103,8 +95,7 @@ async function startRecording() {
     mediaRecorder.start();
     isRecording.value = true;
   } catch (e) {
-    audioErr.value = e.message || "Unable to start recording.";
-    toast.error(audioErr.value);
+    toast.error(e.message || "Unable to start recording.");
   }
 }
 
@@ -115,8 +106,6 @@ function stopRecording() {
 }
 
 async function uploadRecording() {
-  resetFormMessages();
-
   try {
     if (!props.selectedThumb) throw new Error("No thumbnail selected.");
     if (!recordedBlob) throw new Error("No recording available.");
@@ -129,18 +118,14 @@ async function uploadRecording() {
 
     audioTitle.value = "";
     recordedBlob = null;
-    audioSuccess.value = "Recording uploaded successfully.";
-    toast.success(audioSuccess.value);
+    toast.success("Recording uploaded successfully.");
     emit("uploaded");
   } catch (e) {
-    audioErr.value = e.message;
-    toast.error(audioErr.value);
+    toast.error(e.message || "Audio upload failed.");
   }
 }
 
 async function uploadExistingAudio() {
-  resetFormMessages();
-
   try {
     if (!props.selectedThumb) throw new Error("No thumbnail selected.");
     if (!audioFile.value) throw new Error("Please choose an audio file.");
@@ -153,12 +138,10 @@ async function uploadExistingAudio() {
 
     audioTitle.value = "";
     audioFile.value = null;
-    audioSuccess.value = "Audio file uploaded successfully.";
-    toast.success(audioSuccess.value);
+    toast.success("Audio file uploaded successfully.");
     emit("uploaded");
   } catch (e) {
-    audioErr.value = e.message;
-    toast.error(audioErr.value);
+    toast.error(e.message || "Audio upload failed.");
   }
 }
 
@@ -173,7 +156,6 @@ function openDiscussion(audio) {
 watch(
     () => props.selectedThumb,
     () => {
-      resetFormMessages();
       audioTitle.value = "";
       audioFile.value = null;
       recordedBlob = null;
@@ -366,8 +348,6 @@ watch(
               Upload audio file
             </button>
 
-            <p v-if="audioSuccess" class="success">{{ audioSuccess }}</p>
-            <p v-if="audioErr" class="error">{{ audioErr }}</p>
           </section>
         </div>
       </template>

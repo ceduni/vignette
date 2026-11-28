@@ -45,6 +45,7 @@ import { useBookmarkCategories } from "../composables/useBookmarkCategories";
 import {draftAudioStorageKey} from "../utils/draftAudioStorage";
 import {downloadSceneSvg} from "../utils/sceneDownload";
 import {downloadSceneZip} from "../utils/scenarioExport";
+import {viewSceneHtml} from "../utils/scenarioHtmlView";
 import DownloadMenu from "../components/ui/DownloadMenu.vue";
 import ThumbnailCard from "../components/ThumbnailCard.vue";
 import StudioRecorderPanel from "../components/StudioRecorderPanel.vue";
@@ -411,7 +412,6 @@ const {
   quickRecordingTitle,
   quickRecordingBlob,
   quickRecordingMimeType,
-  quickRecordingError,
   quickRecordingUploading,
   quickRecordingTargetThumbId,
   quickRecordingVoiceId,
@@ -590,8 +590,6 @@ const {
 });
 
 const {
-  uploadError,
-  uploadSuccess,
   uploadFiles,
   uploadDragOver,
   uploadingProgress,
@@ -748,10 +746,11 @@ async function downloadThumb(item, format) {
   downloadingThumbId.value = item.id;
   const position = item._sceneNumber ?? (item.idx ?? 0) + 1;
   try {
-    if (format === "zip") await downloadSceneZip(scenario.value, item, position);
+    if (format === "html") await viewSceneHtml(scenario.value, item, position);
+    else if (format === "zip") await downloadSceneZip(scenario.value, item, position);
     else await downloadSceneSvg(scenario.value?.title ?? "scenario", item, position);
   } catch (e) {
-    toast.error(`Download failed: ${e?.message || "unknown error"}`);
+    toast.error(`${format === "html" ? "Could not open the scene" : "Download failed"}: ${e?.message || "unknown error"}`);
   } finally {
     downloadingThumbId.value = null;
   }
@@ -1692,8 +1691,6 @@ onBeforeUnmount(() => {
                     Add {{ uploadFiles.length > 1 ? uploadFiles.length + ' scenes' : 'scene' }} to storyboard
                   </button>
 
-                  <BaseAlert v-if="uploadSuccess" type="success">{{ uploadSuccess }}</BaseAlert>
-                  <BaseAlert v-if="uploadError" type="error">{{ uploadError }}</BaseAlert>
                 </section>
               </div>
 
@@ -2242,7 +2239,6 @@ onBeforeUnmount(() => {
                     />
                   </div>
 
-                  <BaseAlert v-if="quickRecordingError" type="error">{{ quickRecordingError }}</BaseAlert>
 
                   <div class="qr-actions">
                     <button
@@ -2846,6 +2842,7 @@ onBeforeUnmount(() => {
                                 :busy="downloadingThumbId === item.id"
                                 @svg="downloadThumb(item, 'svg')"
                                 @zip="downloadThumb(item, 'zip')"
+                                @html="downloadThumb(item, 'html')"
                             />
                             <button type="button" class="fiche-delete" title="Delete scene" aria-label="Delete scene" @click.stop="deleteThumb(item)">
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13">

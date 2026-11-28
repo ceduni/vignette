@@ -9,7 +9,7 @@ public record LanguageRowDto(
         String id,
         @Schema(description = "Language name", example = "English")
         String name,
-        @Schema(description = "Language level", examples = {"Dialect", "Language", "Family"})
+        @Schema(description = "Classification level: language, dialect or family.", example = "language")
         String level,
         @Schema(description = "Country IDs where the language is present (raw backend field).", example = "FR BE CH")
         String countryIds,

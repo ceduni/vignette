@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeUnmount, onMounted, reactive, ref} from "vue";
 import {Circle, CircleCheck, LoaderCircle} from "lucide-vue-next";
+import {useToast} from "../composables/useToast";
 import AdminWorkspaceShell from "../components/admin/AdminWorkspaceShell.vue";
 import {
   fetchGlottologAdminSettings,
@@ -21,7 +22,7 @@ const glottologHistory = ref([]);
 const glottologNotifications = ref([]);
 
 const glottologError = ref("");
-const glottologSuccess = ref("");
+const toast = useToast();
 const glottologSettingsSaving = ref(false);
 const glottologSettingsForm = reactive({
   autoUpdateEnabled: false,
@@ -361,7 +362,6 @@ async function onGlottologFrequencyChange() {
 async function persistGlottologSchedule(verifyImmediately) {
   glottologSettingsSaving.value = true;
   glottologError.value = "";
-  glottologSuccess.value = "";
 
   try {
     const settings = await updateGlottologAdminSettings({
@@ -374,11 +374,11 @@ async function persistGlottologSchedule(verifyImmediately) {
     });
     glottologSettings.value = settings;
     applyGlottologSettings(settings);
-    glottologSuccess.value = verifyImmediately
+    toast.success(verifyImmediately
         ? "Schedule saved and manual verification requested."
-        : "Schedule updated (Python worker will recalculate next run).";
+        : "Schedule updated (Python worker will recalculate next run).");
   } catch (e) {
-    glottologError.value = e.message || "Could not update the Glottolog schedule.";
+    toast.error(e.message || "Could not update the Glottolog schedule.");
   } finally {
     glottologSettingsSaving.value = false;
   }
@@ -407,18 +407,17 @@ async function refreshGlottologSettings({syncForm = true} = {}) {
 async function saveNotificationEmail() {
   glottologSettingsSaving.value = true;
   glottologError.value = "";
-  glottologSuccess.value = "";
   try {
     const settings = await updateGlottologAdminSettings({
       notificationEmail: glottologSettingsForm.notificationEmail.trim(),
     });
     glottologSettings.value = settings;
     applyGlottologSettings(settings);
-    glottologSuccess.value = settings.notificationEmail
+    toast.success(settings.notificationEmail
         ? `Notification email saved: ${settings.notificationEmail}`
-        : "Notification email cleared.";
+        : "Notification email cleared.");
   } catch (e) {
-    glottologError.value = e.message || "Could not save the notification email.";
+    toast.error(e.message || "Could not save the notification email.");
   } finally {
     glottologSettingsSaving.value = false;
   }
@@ -433,7 +432,6 @@ async function runGlottologUpdate() {
   if (!confirmed) return;
 
   glottologError.value = "";
-  glottologSuccess.value = "";
   glottologAwaitingResult.value = true;
   pendingRequestId.value = null;
 
@@ -446,7 +444,7 @@ async function runGlottologUpdate() {
   } catch (e) {
     glottologAwaitingResult.value = false;
     pendingRequestId.value = null;
-    glottologError.value = e.message || "Glottolog update request failed.";
+    toast.error(e.message || "Glottolog update request failed.");
   }
 }
 
@@ -471,9 +469,9 @@ async function loadGlottologJobStatus() {
               || "Glottolog update failed.";
         } else {
           const status = glottologSettings.value?.pipelineStatus;
-          glottologSuccess.value = status === "NO_CHANGE"
+          toast.success(status === "NO_CHANGE"
               ? "No changes since the last update (Zenodo checksum unchanged)."
-              : "Glottolog update completed.";
+              : "Glottolog update completed.");
         }
         await Promise.all([loadGlottologPreview(), loadGlottologHistory()]);
       }
@@ -489,9 +487,9 @@ async function loadGlottologJobStatus() {
       if (failed) {
         glottologError.value = glottologSettings.value?.lastError || "Glottolog update failed.";
       } else if (status === "NO_CHANGE") {
-        glottologSuccess.value = "No changes since the last update (Zenodo checksum unchanged).";
+        toast.success("No changes since the last update (Zenodo checksum unchanged).");
       } else {
-        glottologSuccess.value = "Glottolog update completed.";
+        toast.success("Glottolog update completed.");
       }
       await Promise.all([loadGlottologPreview(), loadGlottologHistory()]);
     }
@@ -602,7 +600,6 @@ onBeforeUnmount(() => {
     <div class="admin-dashboard">
       <p v-if="error" class="error">{{ error }}</p>
       <p v-if="glottologError" class="error">{{ glottologError }}</p>
-      <p v-if="glottologSuccess" class="success">{{ glottologSuccess }}</p>
 
       <div v-if="loading" class="loader-block">
         <span class="loader-spinner"></span>
