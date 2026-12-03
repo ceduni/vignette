@@ -36,5 +36,5 @@ Useful to know before reporting, and to keep in mind when changing the code:
 | Uploads | Allow-list of image and audio types; files named by SHA-256, kept inside the storage root | `service/storage/FileStorageService` |
 | SVG | Scripts, event handlers, external links and DTDs removed before storage | `util/SvgSanitizer` |
 | Serving images | `Content-Security-Policy: sandbox` on image content | `api/ThumbnailApiController` |
-| Database | Schema changed by Flyway only; Supabase Data API must stay off (see the README) | `backend/src/main/resources/db/migration` |
+| Database | Schema changed by Flyway only; Supabase Data API must stay off (see [backend/README.md](backend/README.md#deploying-on-supabase)) | `backend/src/main/resources/db/migration` |
 | Secrets | `APP_JWT_SECRET`, database and SMTP passwords come from environment variables or an untracked `.env` | `application*.properties` |

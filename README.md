@@ -24,12 +24,8 @@
 * [Tech stack](#tech-stack)
 * [Repository layout](#repository-layout)
 * [Quick start](#quick-start)
-* [Local setup in detail](#local-setup-in-detail)
 * [Tests and build](#tests-and-build)
-* [Configuration](#configuration)
-* [Database](#database)
-* [Deploying on Supabase](#deploying-on-supabase)
-* [API documentation](#api-documentation)
+* [Documentation](#documentation)
 * [Contributing](#contributing)
 
 ---
@@ -62,126 +58,28 @@ language, communities sharing content, and linguists.
 
 ```text
 .
-├── backend/                          Spring Boot API (run every backend command from here)
-│   ├── src/main/java/org/titiplex/   Java sources ─ each folder has its own README
-│   │   ├── api/                      REST controllers, DTOs, Swagger annotations
-│   │   ├── service/                  business rules, access checks, file storage
-│   │   ├── persistence/              JPA entities and repositories
-│   │   ├── config/                   security, JWT, OpenAPI, properties
-│   │   ├── bootstrap/                startup tasks
-│   │   └── util/                     shared helpers
-│   ├── src/main/resources/
-│   │   ├── db/migration/             Flyway migrations (the database schema)
-│   │   └── application*.properties   configuration per profile
-│   ├── scripts/glottolog_worker/     Python worker: Glottolog import and updates
-│   ├── data/                         local runtime files (uploads, Glottolog CSV), not committed
-│   └── pom.xml                       Maven build
-├── frontend/                         Vue frontend (Vite)
-└── docs/                             static API docs (GitHub Pages) and guides
+├── backend/     Spring Boot API, Flyway migrations, Python Glottolog worker   → backend/README.md
+├── frontend/    Vue 3 site (Vite)                                              → frontend/README.md
+└── docs/        guides (FR) and the API docs published on GitHub Pages
 ```
 
-Start with [`backend/src/main/java/org/titiplex/README.md`](backend/src/main/java/org/titiplex/README.md) for the
-backend architecture.
+Each part has its own README with the full setup, configuration and deployment details.
 
 ## Quick start
 
 Needs Java 21+, Maven 3.9+, Node.js 22+, Python 3 and PostgreSQL 15+. From the project root:
 
 ```bash
-# once
-pip3 install -r backend/scripts/glottolog_worker/requirements.txt
-(cd frontend && npm install)
-psql postgres -c "CREATE ROLE vignette LOGIN SUPERUSER;" -c "CREATE DATABASE vignette OWNER vignette;"
-
-# every time: two terminals
-cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev   # terminal A: API on :8081
-cd frontend && npm run dev                                       # terminal B: site on :5173
+./start.sh          # local PostgreSQL (profile dev)
+./start.sh prod     # Supabase, using the DB_* settings in backend/.env
 ```
 
-Open http://localhost:5173 and log in with `admin` / `admin12345`.
+Open http://localhost:5173 and log in with `admin` / `admin12345` (`dev` only). `Ctrl+C` stops
+everything; backend logs are in `backend/app.log`. The script can be run again at any time: it
+only creates or installs what is missing and stops a previous run first.
 
-On the first start, Flyway creates the tables and, if the language table is empty, the backend
-runs the Glottolog import (a few minutes).
-
-## Local setup in detail
-
-### Prerequisites
-
-| Tool | Version | Used for |
-|------|---------|----------|
-| Java | 21+ (23 is fine) | backend |
-| Maven | 3.9+ | backend build |
-| Node.js + npm | 22+ | frontend |
-| Python | 3 | Glottolog import |
-| PostgreSQL | 15+ (Homebrew `postgresql@16` or `@18` on macOS) | database |
-| Docker | any | backend tests only |
-
-### One-time setup
-
-1. **Install dependencies**
-
-   ```bash
-   pip3 install -r backend/scripts/glottolog_worker/requirements.txt
-   cd frontend && npm install && cd ..
-   ```
-
-2. **Start PostgreSQL**, for example `brew services start postgresql@18`.
-
-3. **Create the user and the database**
-
-   ```bash
-   psql postgres
-   ```
-
-   ```sql
-   CREATE ROLE vignette LOGIN SUPERUSER;
-   CREATE DATABASE vignette OWNER vignette;
-   \q
-   ```
-
-   `already exists` errors can be ignored. Check with `psql -U vignette -d vignette -c "SELECT 1;"`.
-
-4. **Emails (optional).** Notification emails are sent by the Python worker:
-
-   ```bash
-   cp backend/scripts/glottolog_worker/.env.example backend/scripts/glottolog_worker/.env
-   ```
-
-   In `.env`, set `GLOTTOLOG_SMTP_USER` / `GLOTTOLOG_SMTP_FROM` (the Gmail account that **sends**) and
-   `GLOTTOLOG_SMTP_PASSWORD` (a Gmail **App Password**, not the account password). Never commit `.env`.
-
-### Running the app
-
-| Terminal | Command | Result |
-|----------|---------|--------|
-| A — backend | `cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev` | API on http://localhost:8081 (wait for `Started Application`) |
-| B — frontend | `cd frontend && npm run dev` | site on http://localhost:5173 |
-| C — worker (optional) | `cd backend/scripts && python3 -m glottolog_worker` | scheduled Glottolog updates |
-
-Useful pages: `/languages` (map), `/admin` (admin dashboard), and http://localhost:8081/api/docs (Swagger).
-
-### Notification emails
-
-| Setting | Decides |
-|---------|---------|
-| `backend/scripts/glottolog_worker/.env` | the account that **sends** |
-| Admin → Glottolog / Schedule → **Notification email** | the address that **receives** |
-
-Test it with `cd backend/scripts && python3 -m glottolog_worker.send_test_email --to you@example.com`.
-
-### Troubleshooting
-
-**The languages map is empty.** http://localhost:8081/api/languages/by-country should return a large
-JSON. If not, run the import by hand (PostgreSQL must be up), then reload `/languages`:
-
-```bash
-cd backend/scripts
-PGHOST=localhost PGPORT=5432 PGDATABASE=vignette PGUSER=vignette PGPASSWORD= \
-  python3 -m glottolog_worker --bootstrap
-```
-
-**The backend refuses to start with a Flyway or schema error.** See
-[Existing databases](backend/src/main/resources/db/migration/README.md#existing-databases).
+To start each part by hand instead: [backend/README.md](backend/README.md) ·
+[frontend/README.md](frontend/README.md).
 
 ## Tests and build
 
@@ -189,90 +87,20 @@ PGHOST=localhost PGPORT=5432 PGDATABASE=vignette PGUSER=vignette PGPASSWORD= \
 |------|---------|
 | Backend tests (Docker must run) | `cd backend && mvn clean test` |
 | Frontend tests | `cd frontend && npm run test:run` (end-to-end: `npm run e2e`) |
-| Backend jar | `cd backend && mvn clean package` then `java -jar target/projet-info.jar --spring.profiles.active=dev` |
-| Frontend build | `cd frontend && npm run build` (preview: `npm run preview`) |
+| Backend jar | `cd backend && mvn clean package` |
+| Frontend build | `cd frontend && npm run build` |
 
-How the tests are organized, what each kind checks and how to write one:
-[backend tests](backend/src/test/README.md) · [frontend tests](frontend/tests/README.md).
+## Documentation
 
-## Configuration
-
-| Profile | Database | Notes |
-|---------|----------|-------|
-| `dev` | PostgreSQL on `localhost:5432`, database and user `vignette`, empty password (or `DB_PASSWORD`) | port `8081`, `admin` account created at startup, first Glottolog import when empty |
-| `prod` | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | port from `PORT` (default `8081`), pool size `DB_POOL_SIZE` (default `5`) |
-| tests | PostgreSQL in Docker (Testcontainers) | nothing to configure |
-
-`pgdev` is an alias of `dev`; the former H2 mode no longer exists.
-
-### Environment variables
-
-```dotenv
-# always
-APP_JWT_SECRET=change-me
-APP_STORAGE_ROOT=./data/storage          # uploaded images and audio (relative to backend/)
-
-# prod: Supabase session pooler (see "Deploying on Supabase")
-DB_URL=jdbc:postgresql://aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
-DB_USERNAME=postgres.<project-ref>
-DB_PASSWORD=your_password
-PORT=8081
-```
-
-Any PostgreSQL works the same way, e.g. `DB_URL=jdbc:postgresql://localhost:5432/vignette`.
-
-## Database
-
-The schema is owned by **Flyway** only: the migrations in
-[`backend/src/main/resources/db/migration`](backend/src/main/resources/db/migration/README.md). Hibernate only
-validates (`ddl-auto=validate`) and refuses to start when an entity and its table disagree.
-
-To change the schema: change the entity, add a new `V<next>__<description>.sql`, run `mvn test` in `backend/`.
-Never edit a migration that already ran on a shared database.
-
-Upgrading an older database (Hibernate-managed, or created with the first `V1`): see
-[Existing databases](backend/src/main/resources/db/migration/README.md#existing-databases).
-
-## Deploying on Supabase
-
-Supabase is hosted PostgreSQL: the `prod` profile only needs the connection settings.
-
-1. In the Supabase project, open **Connect** and copy the **Session pooler** parameters (port `5432`).
-   Do not use the transaction pooler (port `6543`): it breaks JDBC prepared statements and the
-   worker's `LISTEN/NOTIFY`. The direct connection is IPv6-only unless you add the IPv4 option.
-2. *(Optional)* Copy your local data into the still empty Supabase database. Start the local backend
-   once with the current code first, so the dump carries the Flyway history:
-
-   ```bash
-   pg_dump -U vignette --no-owner --no-privileges vignette \
-     | psql "postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require"
-   ```
-
-3. Start the backend with the `prod` profile and the [environment variables](#environment-variables).
-   On an empty database, Flyway creates the schema.
-4. Give the Python worker the same database in its `.env`:
-
-   ```dotenv
-   DATABASE_URL=postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
-   ```
-
-5. **Turn the Supabase Data API off** (or remove `public` from its exposed schemas). Spring is the
-   only client; otherwise tables such as `user_` can be read with the project's `anon` key, as they
-   have no row-level security.
-6. Make every schema change through Flyway: no edits in the Supabase dashboard, no Supabase CLI migrations.
-
-Uploaded files are not in the database: they stay under `APP_STORAGE_ROOT`, back them up separately.
-
-## API documentation
-
-| Where | URL |
-|-------|-----|
-| Local Swagger UI | http://localhost:8081/api/docs |
-| Local OpenAPI JSON | http://localhost:8081/api/docs/openapi |
-| Published | https://titiplex.github.io/vignette/ |
-
-A GitHub Actions workflow builds the backend, exports the OpenAPI spec and publishes `docs/` to
-GitHub Pages. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
+| Topic | Where |
+|-------|-------|
+| Backend setup, configuration, database, Supabase deployment | [backend/README.md](backend/README.md) |
+| Backend architecture | [backend/src/main/java/org/titiplex/README.md](backend/src/main/java/org/titiplex/README.md) |
+| Frontend | [frontend/README.md](frontend/README.md) |
+| API (Swagger / OpenAPI) | [API_DOCUMENTATION.md](API_DOCUMENTATION.md) · [published docs](https://titiplex.github.io/vignette/) |
+| API data model (FR) | [docs/modele-donnees-dto.md](docs/modele-donnees-dto.md) |
+| Creation and community guides (FR) | [docs/volet-creation.md](docs/volet-creation.md) · [docs/volet-communaute.md](docs/volet-communaute.md) |
+| Glottolog import (FR) | [docs/glottolog-import.md](docs/glottolog-import.md) |
 
 ## Contributing
 

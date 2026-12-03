@@ -60,3 +60,6 @@ __pycache__/
 ### Accidental macOS / iCloud duplicates ###
 * 2.*
 *.icloud
+
+### Local run logs ###
+/backend/app.log

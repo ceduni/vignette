@@ -11,4 +11,4 @@
 | `GlottologProperties` | `app.glottolog.*`: Python executable, version, update frequency bounds. |
 
 Values come from `src/main/resources/application*.properties` and environment variables
-(see "Configuration" in the root README).
+(see "Configuration" in [`backend/README.md`](../../../../../../README.md#configuration)).
