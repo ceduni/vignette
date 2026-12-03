@@ -5,30 +5,30 @@
 > le CSV et ne planifie plus l’auto-update. Java gère la config admin (auto on/off,
 > fréquence en jours) et dépose les demandes manuelles en base. L’état opérationnel
 > (`next_run_at`, checksums, statuts, retries, verrous) appartient à Python
-> (`glottolog_pipeline_state`). Voir `scripts/glottolog_worker/`.
+> (`glottolog_pipeline_state`). Voir `backend/scripts/glottolog_worker/`.
 >
 > L’ancien chemin Java (`ProcessBuilder`, `@Scheduled`, import CSV :
 > `LanguageImportService`, `GlottologUpdateService`, `GlottologUpdateJobService`,
 > `GlottologScheduledUpdateService`) a été **supprimé** ; il reste consultable dans
 > l’historique git. Les sections plus bas qui citent ces classes décrivent donc
-> l’ancien fonctionnement. Le script `scripts/download_glottolog_languoid.py` est
+> l’ancien fonctionnement. Le script `backend/scripts/download_glottolog_languoid.py` est
 > conservé : le worker Python le réutilise.
 >
 > ### Lancer le worker (PostgreSQL requis)
 >
 > ```bash
-> pip install -r scripts/glottolog_worker/requirements.txt
-> cp scripts/glottolog_worker/.env.example scripts/glottolog_worker/.env
+> pip install -r backend/scripts/glottolog_worker/requirements.txt
+> cp backend/scripts/glottolog_worker/.env.example backend/scripts/glottolog_worker/.env
 > # Éditer .env : GLOTTOLOG_SMTP_USER / FROM = ton Gmail
 > #               GLOTTOLOG_SMTP_PASSWORD = App Password Google (16 chars)
 > # Ne jamais committer le fichier .env
 > export DATABASE_URL='postgresql://user:pass@localhost:5432/vignette'
 > # ou PGHOST / PGPORT / PGDATABASE / PGUSER / PGPASSWORD
-> cd scripts && python -m glottolog_worker          # boucle événementielle
-> cd scripts && python -m glottolog_worker --once   # un seul cycle
+> cd backend/scripts && python -m glottolog_worker          # boucle événementielle
+> cd backend/scripts && python -m glottolog_worker --once   # un seul cycle
 > ```
 >
-> Test email : `cd scripts && python -m glottolog_worker.send_test_email --to ton.adresse@gmail.com`
+> Test email : `cd backend/scripts && python -m glottolog_worker.send_test_email --to ton.adresse@gmail.com`
 > Dans l’admin → Schedule, renseigner aussi **Notification email** (destinataire).
 >
 > Le worker **ne poll pas** toutes les 30s pour savoir si 14 jours sont passés.
@@ -84,7 +84,7 @@ GlottologUpdateJobService  ── exécute en tâche de fond (1 thread), publie 
 GlottologUpdateService
       │  1) fetchRemoteFingerprint()  ── API Zenodo  ─────────► compare au .zenodo.fingerprint
       │  2) runDownloadScript()       ── (seulement si nécessaire)
-      │        └── scripts/download_glottolog_languoid.py
+      │        └── backend/scripts/download_glottolog_languoid.py
       │  3) sha256(languoid.csv)      ─────────────────────────► compare au .imported.sha256
       │  4) syncFromCsv()
       ▼
@@ -99,7 +99,7 @@ Base de données (PostgreSQL)
 
 | Composant | Rôle |
 |-----------|------|
-| `scripts/download_glottolog_languoid.py` | Télécharge le zip CLDF depuis Zenodo, le décompresse, filtre et écrit `languoid.csv`. Fait aussi sa **propre** vérification checksum. |
+| `backend/scripts/download_glottolog_languoid.py` | Télécharge le zip CLDF depuis Zenodo, le décompresse, filtre et écrit `languoid.csv`. Fait aussi sa **propre** vérification checksum. |
 | `GlottologUpdateService.java` | Orchestre le tout : check Zenodo, appel du script, hash du CSV, décision « skip ou pas », appel de la sync. |
 | `LanguageImportService.java` | Lit `languoid.csv`, applique la sélection/normalisation, calcule les inserts/updates/suppressions et écrit en base. |
 | `GlottologUpdateJobService.java` | Rend l'import **asynchrone** : lance le job sur un thread dédié et expose l'avancement (barre de progression, logs). |
@@ -141,7 +141,7 @@ Le **fingerprint local** est un petit fichier texte, posé **à côté** du
 sert de « mémoire » pour savoir si quelque chose a bougé depuis.
 
 Il y a **deux** fichiers de mémoire, à côté de
-`data/glottolog/languoid.csv` :
+`backend/data/glottolog/languoid.csv` :
 
 #### a) `languoid.csv.zenodo.fingerprint` — mémoire de la **source distante**
 
@@ -232,7 +232,7 @@ Point d'entrée : `GlottologUpdateService.downloadAndSync(...)`.
   existe et n'est pas vide.
 
 ### Étape 2 — Téléchargement (stage `DOWNLOADING`, seulement si `!skipDownload`)
-- On lance `scripts/download_glottolog_languoid.py` via `ProcessBuilder`, avec
+- On lance `backend/scripts/download_glottolog_languoid.py` via `ProcessBuilder`, avec
   `--output`, `--cache-dir`, `--version`.
 - Chaque ligne de sortie du script est renvoyée en direct à l'UI (logs +
   progression estimée de 8 % à ~40 %).
@@ -321,7 +321,7 @@ Après l'écriture, `deleteOrphanFamilies` :
 
 ## 7. La double vérification côté script Python
 
-`scripts/download_glottolog_languoid.py` ne se contente pas d'obéir : il
+`backend/scripts/download_glottolog_languoid.py` ne se contente pas d'obéir : il
 refait **sa propre** optimisation avant tout gros travail.
 
 1. `fetch_zenodo_fingerprint(...)` : petit appel API Zenodo (métadonnées).
@@ -378,12 +378,12 @@ vérifie périodiquement (toutes les heures) si
 
 | Fichier | Rôle |
 |---------|------|
-| `scripts/download_glottolog_languoid.py` | Download + filtrage + génération du CSV + court-circuit Zenodo. |
-| `src/main/java/org/titiplex/service/GlottologUpdateService.java` | Orchestration, checks checksum/hash, décisions skip. |
-| `src/main/java/org/titiplex/service/LanguageImportService.java` | Lecture CSV, normalisation, sélection, écriture DB. |
-| `src/main/java/org/titiplex/service/GlottologUpdateJobService.java` | Exécution asynchrone + progression. |
-| `src/main/java/org/titiplex/service/GlottologScheduledUpdateService.java` | Déclenchement planifié. |
-| `src/main/java/org/titiplex/service/GlottologAdminService.java` | Réglages + historique. |
-| `data/glottolog/languoid.csv` | Le CSV filtré courant. |
-| `data/glottolog/languoid.csv.zenodo.fingerprint` | Mémoire de la source distante (checksum MD5 Zenodo). |
-| `data/glottolog/languoid.csv.imported.sha256` | Mémoire du dernier CSV importé (SHA-256). |
+| `backend/scripts/download_glottolog_languoid.py` | Download + filtrage + génération du CSV + court-circuit Zenodo. |
+| `backend/src/main/java/org/titiplex/service/GlottologUpdateService.java` | Orchestration, checks checksum/hash, décisions skip. |
+| `backend/src/main/java/org/titiplex/service/LanguageImportService.java` | Lecture CSV, normalisation, sélection, écriture DB. |
+| `backend/src/main/java/org/titiplex/service/GlottologUpdateJobService.java` | Exécution asynchrone + progression. |
+| `backend/src/main/java/org/titiplex/service/GlottologScheduledUpdateService.java` | Déclenchement planifié. |
+| `backend/src/main/java/org/titiplex/service/GlottologAdminService.java` | Réglages + historique. |
+| `backend/data/glottolog/languoid.csv` | Le CSV filtré courant. |
+| `backend/data/glottolog/languoid.csv.zenodo.fingerprint` | Mémoire de la source distante (checksum MD5 Zenodo). |
+| `backend/data/glottolog/languoid.csv.imported.sha256` | Mémoire du dernier CSV importé (SHA-256). |

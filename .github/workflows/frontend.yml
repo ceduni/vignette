@@ -4,12 +4,12 @@ on:
   push:
     branches: [ "master", "main" ]
     paths:
-      - "vite/**"
+      - "frontend/**"
       - ".github/workflows/frontend.yml"
   pull_request:
     branches: [ "master", "main" ]
     paths:
-      - "vite/**"
+      - "frontend/**"
       - ".github/workflows/frontend.yml"
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: vite
+        working-directory: frontend
 
     steps:
       - name: Checkout
@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: vite/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -43,7 +43,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: vite
+        working-directory: frontend
 
     steps:
       - name: Checkout
@@ -54,7 +54,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: vite/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci

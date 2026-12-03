@@ -45,17 +45,17 @@ git log --author="Ariane" --name-only
 (`LANGUAGE`, `AUDIO`, `SCENARIO`) et catégorisé par `ContributionType`
 (`GENERAL`, `TRANSCRIPTION`, `TRANSLATION`, `GLOSS`, `INTERPRETATION`).
 
-**Backend** : [`CommunityService`](../src/main/java/org/titiplex/service/CommunityService.java)
+**Backend** : [`CommunityService`](../backend/src/main/java/org/titiplex/service/CommunityService.java)
 (validation de cible, création, notification du parent en cas de réponse)
-+ [`CommunityApiController`](../src/main/java/org/titiplex/api/CommunityApiController.java)
++ [`CommunityApiController`](../backend/src/main/java/org/titiplex/api/CommunityApiController.java)
 (`GET/POST /api/community/discussions`, lecture publique, écriture
 authentifiée).
 
 **Frontend** :
-- [`DiscussionThread.vue`](../vite/src/components/community/DiscussionThread.vue) —
+- [`DiscussionThread.vue`](../frontend/src/components/community/DiscussionThread.vue) —
   composant réutilisable : affichage en arbre, avatar généré, composer,
   état invité, scroll + flash sur un message précis (`highlightMessageId`).
-- [`ScenarioDiscussionModal.vue`](../vite/src/components/community/ScenarioDiscussionModal.vue) —
+- [`ScenarioDiscussionModal.vue`](../frontend/src/components/community/ScenarioDiscussionModal.vue) —
   ouvre `DiscussionThread` en modale pour un scénario (`targetType:
   SCENARIO`). C'est le seul point d'entrée actif ; utilisé depuis
   `ScenariosView.vue`, `ScenarioDetailView.vue` et `LanguageDetailView.vue`
@@ -86,7 +86,7 @@ Règles d'accès (`canManage`) : `GLOBAL`/`LANGUAGE`/`LANGUAGE_FAMILY` →
 admin uniquement ; `SCENARIO` → admin **ou** propriétaire du scénario.
 
 **Frontend** :
-- [`AdminCommunityView.vue`](../vite/src/views/AdminCommunityView.vue) —
+- [`AdminCommunityView.vue`](../frontend/src/views/AdminCommunityView.vue) —
   panneau admin (`/admin/community`), scope `GLOBAL` uniquement.
 - `ScenarioManageView.vue` — panneau équivalent scopé à un scénario
   (revue des demandes, octroi direct, liste des accréditations en cours).
@@ -97,7 +97,7 @@ admin uniquement ; `SCENARIO` → admin **ou** propriétaire du scénario.
 `PENDING/ACCEPTED/DECLINED/EXPIRED`, `expiresAt`), `ScenarioInviteLink`
 (token unique, rôle, `maxUses`/`useCount`, `active`, `expiresAt`).
 
-**Backend** : [`ScenarioCollaborationService`](../src/main/java/org/titiplex/service/ScenarioCollaborationService.java)
+**Backend** : [`ScenarioCollaborationService`](../backend/src/main/java/org/titiplex/service/ScenarioCollaborationService.java)
 (364 lignes) — inviter par nom d'utilisateur, répondre à une invitation,
 retirer un collaborateur, changer un rôle, créer/lister/révoquer un lien
 d'invitation, rejoindre via un lien (`joinViaLink`). Exposé par
@@ -140,7 +140,7 @@ l'auteur original** (`ScenarioService.reviewFork` /
 **Modèles** : `ScenarioLike`, `ScenarioBookmark` (contrainte unique
 scénario+utilisateur).
 
-**Backend** : [`ScenarioInteractionService`](../src/main/java/org/titiplex/service/ScenarioInteractionService.java)
+**Backend** : [`ScenarioInteractionService`](../backend/src/main/java/org/titiplex/service/ScenarioInteractionService.java)
 (like/unlike, bookmark/unbookmark, statut par scénario, "mes
 interactions") exposé par `ScenarioInteractionApiController`
 (`POST/DELETE /api/scenarios/{id}/like`, `.../bookmark`,
@@ -181,7 +181,7 @@ ReferenceId`).
 **Modèle** : `Notification` (type, message, `targetUrl`, `referenceId`,
 `read`).
 
-**Backend** : [`NotificationService`](../src/main/java/org/titiplex/service/NotificationService.java)
+**Backend** : [`NotificationService`](../backend/src/main/java/org/titiplex/service/NotificationService.java)
 (430 lignes) centralise **tous** les types de notifications du volet
 communauté : `NEW_SCENARIO_IN_FOLLOWED_LANGUAGE`, `FORK_REVIEW_REQUESTED`,
 `FORK_APPROVED`, `FORK_REJECTED`, `COLLABORATION_INVITE`,
@@ -335,19 +335,19 @@ centaines de lignes).
 | Suivi de langues | `persistence/model/LanguageFollow.java`, `service/LanguageFollowService.java`, `api/LanguageFollowController.java` |
 | Notifications | `persistence/model/Notification.java`, `service/NotificationService.java`, `api/NotificationController.java` |
 | Historique de scénario | `persistence/model/{ScenarioHistoryEntry,ScenarioHistoryAction}.java`, `service/ScenarioHistoryService.java` |
-| Fil de discussion (composant) | `vite/src/components/community/DiscussionThread.vue` |
-| Discussion scénario (modale) | `vite/src/components/community/ScenarioDiscussionModal.vue` |
-| Collaborateurs (panneau) | `vite/src/components/community/CollaboratorsPanel.vue`, `vite/src/composables/useCollaborators.js` |
-| Invitations | `vite/src/views/{InvitationsView,InviteJoinView}.vue` |
-| Likes/bookmarks (état + pages) | `vite/src/composables/{useScenarioInteractions,useBookmarkCategories}.js`, `vite/src/views/{LikedScenariosView,BookmarkedScenariosView}.vue` |
-| Suivi de langues (état) | `vite/src/composables/useLanguageFollows.js` |
-| Notifications (temps réel) | `vite/src/composables/{useNotifications,useSSE}.js`, `vite/src/components/AppHeader.vue` |
-| Historique (panneau) | `vite/src/components/scenario/ScenarioHistoryPanel.vue` |
-| Hub communautaire langue | `vite/src/views/LanguageDetailView.vue` |
-| Gouvernance par scénario | `vite/src/views/ScenarioManageView.vue` |
-| Gouvernance globale (admin) | `vite/src/views/AdminCommunityView.vue` |
-| Client API communauté | `vite/src/api/community.js` |
-| Tests backend | `src/test/java/org/titiplex/{api,service}/{Community*,ScenarioCollaboration*,ScenarioServiceFork*,NotificationService}Test.java` |
+| Fil de discussion (composant) | `frontend/src/components/community/DiscussionThread.vue` |
+| Discussion scénario (modale) | `frontend/src/components/community/ScenarioDiscussionModal.vue` |
+| Collaborateurs (panneau) | `frontend/src/components/community/CollaboratorsPanel.vue`, `frontend/src/composables/useCollaborators.js` |
+| Invitations | `frontend/src/views/{InvitationsView,InviteJoinView}.vue` |
+| Likes/bookmarks (état + pages) | `frontend/src/composables/{useScenarioInteractions,useBookmarkCategories}.js`, `frontend/src/views/{LikedScenariosView,BookmarkedScenariosView}.vue` |
+| Suivi de langues (état) | `frontend/src/composables/useLanguageFollows.js` |
+| Notifications (temps réel) | `frontend/src/composables/{useNotifications,useSSE}.js`, `frontend/src/components/AppHeader.vue` |
+| Historique (panneau) | `frontend/src/components/scenario/ScenarioHistoryPanel.vue` |
+| Hub communautaire langue | `frontend/src/views/LanguageDetailView.vue` |
+| Gouvernance par scénario | `frontend/src/views/ScenarioManageView.vue` |
+| Gouvernance globale (admin) | `frontend/src/views/AdminCommunityView.vue` |
+| Client API communauté | `frontend/src/api/community.js` |
+| Tests backend | `backend/src/test/java/org/titiplex/{api,service}/{Community*,ScenarioCollaboration*,ScenarioServiceFork*,NotificationService}Test.java` |
 
 ## 6. Pour se lancer
 

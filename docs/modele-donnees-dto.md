@@ -2,7 +2,7 @@
 
 Ce document décrit les objets JSON échangés entre le frontend Vue et l'API Spring : ce que chaque DTO contient, et comment les DTO se relient entre eux. Il s'adresse aux personnes qui reprennent le projet et doivent ajouter un endpoint, modifier un écran ou comprendre une réponse de l'API.
 
-Les DTO sont dans [`src/main/java/org/titiplex/api/dto/`](../src/main/java/org/titiplex/api/dto/). Le détail de chaque champ (description, exemple, valeurs possibles) est dans les annotations `@Schema`, visibles dans Swagger (`/api/docs`) et dans la documentation publiée de l'API. Ce document donne la vue d'ensemble que Swagger ne montre pas.
+Les DTO sont dans [`backend/src/main/java/org/titiplex/api/dto/`](../backend/src/main/java/org/titiplex/api/dto/). Le détail de chaque champ (description, exemple, valeurs possibles) est dans les annotations `@Schema`, visibles dans Swagger (`/api/docs`) et dans la documentation publiée de l'API. Ce document donne la vue d'ensemble que Swagger ne montre pas.
 
 ## Conventions
 
@@ -436,32 +436,49 @@ Une demande manuelle (`GlottologUpdateRequestDto`) est déposée par un admin pu
 
 ## Corps de requête
 
-| Requête | Endpoint | Réponse |
-|---|---|---|
-| `LoginRequest` | `POST /api/auth/login` | `LoginResponse` |
-| `RegisterRequest` | `POST /api/auth/register` | `RegisterResponse` |
-| `UpdateUserProfileRequest` | `PUT /api/users/me/profile` | `UserProfileResponse` |
-| `CreateScenarioRequest` | `POST /api/scenarios` | `CreateScenarioResponse` |
-| `ForkScenarioRequest` | `POST /api/scenarios/{id}/fork` | `CreateScenarioResponse` |
-| `UpdateScenarioMetadataRequest` | `PATCH /api/scenarios/{id}/metadata` | `ScenarioDto` |
-| `UpdateScenarioStoryboardRequest` | `PATCH /api/scenarios/{id}/storyboard` | `ScenarioDto` |
-| `UpdateThumbnailTitleRequest` | `PATCH /api/thumbnails/{id}/title` | `ThumbnailRowDto` |
-| `UpdateThumbnailLayoutRequest` | `PATCH /api/thumbnails/{id}/layout` | `ThumbnailRowDto` |
-| `UpdateMarkerRequest` | `PATCH /api/audios/{audioId}/marker` | — |
-| `UpdateAudioGlossRequest` | `PATCH /api/audios/{audioId}/gloss` | — |
-| `UpdateAmbienceRequest` | `PATCH /api/audios/{audioId}/ambience` | — |
-| `SelectScenarioBackgroundAudioRequest` | `PATCH /api/scenarios/{scenarioId}/background-audio` | — |
-| `InviteCollaboratorRequest` | `POST /api/scenarios/{scenarioId}/collaborators/invite` | `ScenarioCollaboratorDto` |
-| `ChangeCollaboratorRoleRequest` | `PATCH /api/scenarios/{scenarioId}/collaborators/{userId}/role` | `ScenarioCollaboratorDto` |
-| `CreateInviteLinkRequest` | `POST /api/scenarios/{scenarioId}/invite-links` | `ScenarioInviteLinkDto` |
-| `CreateDiscussionMessageRequest` | `POST /api/community/discussions` | `DiscussionMessageDto` |
-| `CreateAccreditationRequestBody` | `POST /api/community/accreditation-requests` | `AccreditationRequestDto` |
-| `ReviewAccreditationRequestBody` | `POST /api/community/accreditation-requests/{requestId}/review` | `AccreditationRequestDto` |
-| `GrantAccreditationBody` | `POST /api/community/accreditations` | `CommunityAccreditationDto` |
-| `UpdateLanguageRequest` | `PUT /api/languages/{id}` | `LanguageDto` |
-| `UpdateUserRolesRequest` | `PATCH /api/admin/users/{id}/roles` | `AdminUserRowDto` |
-| `UpdateScenarioVisibilityRequest` | `PATCH /api/admin/scenarios/{id}/visibility` | `ScenarioDto` |
-| `UpdateGlottologAdminSettingsRequest` | `PUT /api/admin/glottolog/settings` | `GlottologAdminSettingsDto` |
+Chaque requête ci-dessous envoie un objet JSON dont les clés sont les champs listés. Entre parenthèses : le type, ou les valeurs acceptées pour un statut. Un champ marqué *optionnel* peut être absent ou `null`.
+
+| Requête | Endpoint | Ce qui est envoyé | Réponse |
+|---|---|---|---|
+| `LoginRequest` | `POST /api/auth/login` | `username`, `password` | `LoginResponse` |
+| `RegisterRequest` | `POST /api/auth/register` | `username`, `email`, `password` | `RegisterResponse` |
+| `UpdateUserProfileRequest` | `PUT /api/users/me/profile` | `displayName`, `bio`, `institution`, `researchInterests` (texte), `profilePublic` (booléen), `academyAffiliations` (liste de textes) | `UserProfileResponse` |
+| `CreateScenarioRequest` | `POST /api/scenarios` | `title`, `description`, `languageId` (identifiant de la langue), `tags` (liste de textes) | `CreateScenarioResponse` |
+| `ForkScenarioRequest` | `POST /api/scenarios/{id}/fork` | `title` *optionnel* : titre de la copie, généré automatiquement s'il est absent | `CreateScenarioResponse` |
+| `UpdateScenarioMetadataRequest` | `PATCH /api/scenarios/{id}/metadata` | `title`, `description`, `tags` (liste), `location` (`{name, latitude, longitude}` ; absent = inchangé, `{}` = effacé) | `ScenarioDto` |
+| `UpdateScenarioStoryboardRequest` | `PATCH /api/scenarios/{id}/storyboard` | `layoutMode` (`PRESET` ou `CUSTOM`), `preset` (ex. `GRID_3`), `columns` (entier) | `ScenarioDto` |
+| `UpdateThumbnailTitleRequest` | `PATCH /api/thumbnails/{id}/title` | `title` | `ThumbnailRowDto` |
+| `UpdateThumbnailLayoutRequest` | `PATCH /api/thumbnails/{id}/layout` | `gridColumn`, `gridRow`, `gridColumnSpan`, `gridRowSpan` (entiers : position et taille de la scène dans la grille) | `ThumbnailRowDto` |
+| `UpdateMarkerRequest` | `PATCH /api/audios/{audioId}/marker` | `markerX`, `markerY` (nombres, position du repère sur l'image), `markerLabel` (texte) ; `null` = pas de repère | — |
+| `UpdateAudioGlossRequest` | `PATCH /api/audios/{audioId}/gloss` | `transcription`, `gloss` (glose mot à mot), `freeTranslation` (traduction libre) | — |
+| `UpdateAmbienceRequest` | `PATCH /api/audios/{audioId}/ambience` | `volume` (0 à 100), `loop` (booléen) | — |
+| `SelectScenarioBackgroundAudioRequest` | `PATCH /api/scenarios/{scenarioId}/background-audio` | `audioId` (identifiant de l'ambiance choisie) | — |
+| `InviteCollaboratorRequest` | `POST /api/scenarios/{scenarioId}/collaborators/invite` | `username` (la personne invitée), `role` (`EDITOR` ou `VIEWER`) | `ScenarioCollaboratorDto` |
+| `ChangeCollaboratorRoleRequest` | `PATCH /api/scenarios/{scenarioId}/collaborators/{userId}/role` | `role` (`OWNER`, `EDITOR` ou `VIEWER`) | `ScenarioCollaboratorDto` |
+| `CreateInviteLinkRequest` | `POST /api/scenarios/{scenarioId}/invite-links` | `role` (`EDITOR` ou `VIEWER`), `maxUses` *optionnel* (entier ; `null` = illimité) | `ScenarioInviteLinkDto` |
+| `CreateDiscussionMessageRequest` | `POST /api/community/discussions` | `targetType` (`SCENARIO`, `AUDIO` ou `LANGUAGE`), `targetId` (identifiant de la cible), `parentMessageId` *optionnel* (message auquel on répond), `contributionType` (`GENERAL`, `TRANSCRIPTION`, `TRANSLATION`, `GLOSS` ou `INTERPRETATION`), `content` (texte du message) | `DiscussionMessageDto` |
+| `CreateAccreditationRequestBody` | `POST /api/community/accreditation-requests` | `permissionType` (`COMMUNITY_REVIEW`, `LANGUAGE_EDIT`, `SCENARIO_EDIT` ou `SCENARIO_MODERATE`), `scopeType` (`GLOBAL`, `SCENARIO`, `LANGUAGE` ou `LANGUAGE_FAMILY`), `targetId` (`null` si `GLOBAL`), `motivation` (texte) | `AccreditationRequestDto` |
+| `ReviewAccreditationRequestBody` | `POST /api/community/accreditation-requests/{requestId}/review` | `approved` (booléen : `true` accepte, `false` refuse), `reviewNote` *optionnel* (note montrée au demandeur) | `AccreditationRequestDto` |
+| `GrantAccreditationBody` | `POST /api/community/accreditations` | `userId`, `permissionType`, `scopeType`, `targetId` (mêmes valeurs que la demande ci-dessus), `note` *optionnel* | `CommunityAccreditationDto` |
+| `UpdateLanguageRequest` | `PUT /api/languages/{id}` | `name`, `level` (`language`, `dialect` ou `family`), `bookkeeping` (booléen), `iso639P3code`, `latitude`, `longitude`, `countryIds` (codes pays séparés par des espaces, ex. `"MA DZ"`), `familyId`, `parentId` (identifiants Glottolog), `description`, `markupDescription` ; tous *optionnels*, voir plus bas | `LanguageDto` |
+| `UpdateUserRolesRequest` | `PATCH /api/admin/users/{id}/roles` | `roles` (liste complète des rôles, ex. `["ROLE_USER", "ROLE_LINGUIST"]` ; remplace les rôles existants) | `AdminUserRowDto` |
+| `UpdateScenarioVisibilityRequest` | `PATCH /api/admin/scenarios/{id}/visibility` | `visibilityStatus` (`DRAFT` ou `PUBLISHED`) | `ScenarioDto` |
+| `UpdateGlottologAdminSettingsRequest` | `PUT /api/admin/glottolog/settings` | `autoUpdateEnabled` (booléen), `frequencyDays` (jours entre deux vérifications), `updateFrequency` *optionnel, ancien format* (`MANUAL`, `TWO_WEEKS`, `ONE_MONTH`, `THREE_MONTHS` ou `SIX_MONTHS`), `verifyImmediately` (booléen : lance aussi une mise à jour tout de suite), `notificationEmail` (`""` = effacé) | `GlottologAdminSettingsDto` |
+
+Exemple concret, l'envoi d'un message de discussion sur une prise audio :
+
+```http
+POST /api/community/discussions
+Content-Type: application/json
+
+{
+  "targetType": "AUDIO",
+  "targetId": "42",
+  "parentMessageId": null,
+  "contributionType": "TRANSLATION",
+  "content": "Je pense que ce mot veut dire « marché »."
+}
+```
 
 Les uploads de fichiers (images de scène, audio, vignettes) n'ont pas de DTO de requête : ils passent en `multipart/form-data` et renvoient `UploadResponse`, `CreateAudioResponse` ou `VignetteDto`.
 

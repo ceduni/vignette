@@ -5,7 +5,7 @@ published as a static page on **GitHub Pages**.
 
 ## Local documentation
 
-Start the backend (`mvn spring-boot:run -Dspring-boot.run.profiles=dev`), then open:
+Start the backend (`cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev`), then open:
 
 | Page | URL |
 |------|-----|
@@ -24,7 +24,7 @@ Each endpoint should have:
 - the error responses it can return, from `api/docs` (`@BadRequestResponse`, `@NotFoundResponse`…);
 - `@Schema` descriptions on the fields of its DTOs.
 
-See [`src/main/java/org/titiplex/api/README.md`](src/main/java/org/titiplex/api/README.md).
+See [`backend/src/main/java/org/titiplex/api/README.md`](backend/src/main/java/org/titiplex/api/README.md).
 
 ## Publishing on GitHub Pages
 

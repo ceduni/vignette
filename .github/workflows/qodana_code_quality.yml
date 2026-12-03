@@ -37,3 +37,5 @@ jobs:
           upload-result: false
           # quick-fixes available in Ultimate and Ultimate Plus plans
           push-fixes: 'none'
+          # The Maven project and qodana.yaml live in backend/
+          args: --project-dir,backend

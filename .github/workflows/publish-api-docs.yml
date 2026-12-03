@@ -49,13 +49,17 @@ jobs:
           distribution: temurin
           java-version: "23"
           cache: maven
+          cache-dependency-path: backend/pom.xml
 
       - name: Build jar
+        working-directory: backend
         run: mvn -B -DskipTests package
 
-      # Assumes you set <finalName>${project.artifactId}</finalName> in pom.xml
-      # so the boot jar is target/projet-info.jar (stable, not random).
+      # Assumes you set <finalName>${project.artifactId}</finalName> in backend/pom.xml
+      # so the boot jar is backend/target/projet-info.jar (stable, not random).
+      # The API runs from backend/ so relative paths (data/, scripts/) resolve there.
       - name: Start API (java -jar)
+        working-directory: backend
         run: |
           JAR="target/projet-info.jar"
           echo "Starting $JAR"
@@ -96,11 +100,12 @@ jobs:
           echo "API not ready. Listening ports:" >&2
           ss -ltnp >&2 || true
           echo "Last logs:" >&2
-          tail -n 300 app.log >&2 || true
+          tail -n 300 backend/app.log >&2 || true
           exit 1
 
       - name: Stop API
         if: always()
+        working-directory: backend
         run: |
           if [ -f app.pid ]; then
             kill "$(cat app.pid)" || true
@@ -111,7 +116,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-log
-          path: app.log
+          path: backend/app.log
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

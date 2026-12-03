@@ -62,23 +62,25 @@ language, communities sharing content, and linguists.
 
 ```text
 .
-├── src/main/java/org/titiplex/   Spring Boot backend ─ each folder has its own README
-│   ├── api/                      REST controllers, DTOs, Swagger annotations
-│   ├── service/                  business rules, access checks, file storage
-│   ├── persistence/              JPA entities and repositories
-│   ├── config/                   security, JWT, OpenAPI, properties
-│   ├── bootstrap/                startup tasks
-│   └── util/                     shared helpers
-├── src/main/resources/
-│   ├── db/migration/             Flyway migrations (the database schema)
-│   └── application*.properties   configuration per profile
-├── vite/                         Vue frontend
-├── scripts/glottolog_worker/     Python worker: Glottolog import and updates
-├── docs/                         static API docs (GitHub Pages) and guides
-└── pom.xml                       Maven build
+├── backend/                          Spring Boot API (run every backend command from here)
+│   ├── src/main/java/org/titiplex/   Java sources ─ each folder has its own README
+│   │   ├── api/                      REST controllers, DTOs, Swagger annotations
+│   │   ├── service/                  business rules, access checks, file storage
+│   │   ├── persistence/              JPA entities and repositories
+│   │   ├── config/                   security, JWT, OpenAPI, properties
+│   │   ├── bootstrap/                startup tasks
+│   │   └── util/                     shared helpers
+│   ├── src/main/resources/
+│   │   ├── db/migration/             Flyway migrations (the database schema)
+│   │   └── application*.properties   configuration per profile
+│   ├── scripts/glottolog_worker/     Python worker: Glottolog import and updates
+│   ├── data/                         local runtime files (uploads, Glottolog CSV), not committed
+│   └── pom.xml                       Maven build
+├── frontend/                         Vue frontend (Vite)
+└── docs/                             static API docs (GitHub Pages) and guides
 ```
 
-Start with [`src/main/java/org/titiplex/README.md`](src/main/java/org/titiplex/README.md) for the
+Start with [`backend/src/main/java/org/titiplex/README.md`](backend/src/main/java/org/titiplex/README.md) for the
 backend architecture.
 
 ## Quick start
@@ -87,13 +89,13 @@ Needs Java 21+, Maven 3.9+, Node.js 22+, Python 3 and PostgreSQL 15+. From the p
 
 ```bash
 # once
-pip3 install -r scripts/glottolog_worker/requirements.txt
-(cd vite && npm install)
+pip3 install -r backend/scripts/glottolog_worker/requirements.txt
+(cd frontend && npm install)
 psql postgres -c "CREATE ROLE vignette LOGIN SUPERUSER;" -c "CREATE DATABASE vignette OWNER vignette;"
 
 # every time: two terminals
-mvn spring-boot:run -Dspring-boot.run.profiles=dev     # terminal A: API on :8081
-cd vite && npm run dev                                 # terminal B: site on :5173
+cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev   # terminal A: API on :8081
+cd frontend && npm run dev                                       # terminal B: site on :5173
 ```
 
 Open http://localhost:5173 and log in with `admin` / `admin12345`.
@@ -119,8 +121,8 @@ runs the Glottolog import (a few minutes).
 1. **Install dependencies**
 
    ```bash
-   pip3 install -r scripts/glottolog_worker/requirements.txt
-   cd vite && npm install && cd ..
+   pip3 install -r backend/scripts/glottolog_worker/requirements.txt
+   cd frontend && npm install && cd ..
    ```
 
 2. **Start PostgreSQL**, for example `brew services start postgresql@18`.
@@ -142,7 +144,7 @@ runs the Glottolog import (a few minutes).
 4. **Emails (optional).** Notification emails are sent by the Python worker:
 
    ```bash
-   cp scripts/glottolog_worker/.env.example scripts/glottolog_worker/.env
+   cp backend/scripts/glottolog_worker/.env.example backend/scripts/glottolog_worker/.env
    ```
 
    In `.env`, set `GLOTTOLOG_SMTP_USER` / `GLOTTOLOG_SMTP_FROM` (the Gmail account that **sends**) and
@@ -152,9 +154,9 @@ runs the Glottolog import (a few minutes).
 
 | Terminal | Command | Result |
 |----------|---------|--------|
-| A — backend | `mvn spring-boot:run -Dspring-boot.run.profiles=dev` | API on http://localhost:8081 (wait for `Started Application`) |
-| B — frontend | `cd vite && npm run dev` | site on http://localhost:5173 |
-| C — worker (optional) | `cd scripts && python3 -m glottolog_worker` | scheduled Glottolog updates |
+| A — backend | `cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev` | API on http://localhost:8081 (wait for `Started Application`) |
+| B — frontend | `cd frontend && npm run dev` | site on http://localhost:5173 |
+| C — worker (optional) | `cd backend/scripts && python3 -m glottolog_worker` | scheduled Glottolog updates |
 
 Useful pages: `/languages` (map), `/admin` (admin dashboard), and http://localhost:8081/api/docs (Swagger).
 
@@ -162,10 +164,10 @@ Useful pages: `/languages` (map), `/admin` (admin dashboard), and http://localho
 
 | Setting | Decides |
 |---------|---------|
-| `scripts/glottolog_worker/.env` | the account that **sends** |
+| `backend/scripts/glottolog_worker/.env` | the account that **sends** |
 | Admin → Glottolog / Schedule → **Notification email** | the address that **receives** |
 
-Test it with `cd scripts && python3 -m glottolog_worker.send_test_email --to you@example.com`.
+Test it with `cd backend/scripts && python3 -m glottolog_worker.send_test_email --to you@example.com`.
 
 ### Troubleshooting
 
@@ -173,25 +175,25 @@ Test it with `cd scripts && python3 -m glottolog_worker.send_test_email --to you
 JSON. If not, run the import by hand (PostgreSQL must be up), then reload `/languages`:
 
 ```bash
-cd scripts
+cd backend/scripts
 PGHOST=localhost PGPORT=5432 PGDATABASE=vignette PGUSER=vignette PGPASSWORD= \
   python3 -m glottolog_worker --bootstrap
 ```
 
 **The backend refuses to start with a Flyway or schema error.** See
-[Existing databases](src/main/resources/db/migration/README.md#existing-databases).
+[Existing databases](backend/src/main/resources/db/migration/README.md#existing-databases).
 
 ## Tests and build
 
 | What | Command |
 |------|---------|
-| Backend tests (Docker must run) | `mvn clean test` |
-| Frontend tests | `cd vite && npm run test:run` (end-to-end: `npm run e2e`) |
-| Backend jar | `mvn clean package` then `java -jar target/projet-info.jar --spring.profiles.active=dev` |
-| Frontend build | `cd vite && npm run build` (preview: `npm run preview`) |
+| Backend tests (Docker must run) | `cd backend && mvn clean test` |
+| Frontend tests | `cd frontend && npm run test:run` (end-to-end: `npm run e2e`) |
+| Backend jar | `cd backend && mvn clean package` then `java -jar target/projet-info.jar --spring.profiles.active=dev` |
+| Frontend build | `cd frontend && npm run build` (preview: `npm run preview`) |
 
 How the tests are organized, what each kind checks and how to write one:
-[backend tests](src/test/README.md) · [frontend tests](vite/tests/README.md).
+[backend tests](backend/src/test/README.md) · [frontend tests](frontend/tests/README.md).
 
 ## Configuration
 
@@ -208,7 +210,7 @@ How the tests are organized, what each kind checks and how to write one:
 ```dotenv
 # always
 APP_JWT_SECRET=change-me
-APP_STORAGE_ROOT=./data/storage          # uploaded images and audio
+APP_STORAGE_ROOT=./data/storage          # uploaded images and audio (relative to backend/)
 
 # prod: Supabase session pooler (see "Deploying on Supabase")
 DB_URL=jdbc:postgresql://aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
@@ -222,14 +224,14 @@ Any PostgreSQL works the same way, e.g. `DB_URL=jdbc:postgresql://localhost:5432
 ## Database
 
 The schema is owned by **Flyway** only: the migrations in
-[`src/main/resources/db/migration`](src/main/resources/db/migration/README.md). Hibernate only
+[`backend/src/main/resources/db/migration`](backend/src/main/resources/db/migration/README.md). Hibernate only
 validates (`ddl-auto=validate`) and refuses to start when an entity and its table disagree.
 
-To change the schema: change the entity, add a new `V<next>__<description>.sql`, run `mvn test`.
+To change the schema: change the entity, add a new `V<next>__<description>.sql`, run `mvn test` in `backend/`.
 Never edit a migration that already ran on a shared database.
 
 Upgrading an older database (Hibernate-managed, or created with the first `V1`): see
-[Existing databases](src/main/resources/db/migration/README.md#existing-databases).
+[Existing databases](backend/src/main/resources/db/migration/README.md#existing-databases).
 
 ## Deploying on Supabase
 

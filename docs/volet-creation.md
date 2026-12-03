@@ -44,9 +44,10 @@ Le projet utilise Java 21 ou une version plus récente, Maven, Node.js, npm et u
 
 ### 1.2 Lancer le backend léger
 
-Depuis la racine du projet :
+Depuis le dossier `backend/` :
 
 ```bash
+cd backend
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
@@ -63,14 +64,14 @@ http://localhost:8081/api/docs
 Dans un autre terminal :
 
 ```bash
-cd vite
+cd frontend
 npm install
 npm run dev
 ```
 
 Le frontend est généralement disponible sur `http://localhost:5173`.
 
-Le serveur Vite redirige les requêtes commençant par `/api` vers le backend sur le port 8081. Cette configuration se trouve dans `vite/vite.config.js`.
+Le serveur Vite redirige les requêtes commençant par `/api` vers le backend sur le port 8081. Cette configuration se trouve dans `frontend/vite.config.js`.
 
 ### 1.4 Pages utiles
 
@@ -85,13 +86,13 @@ Le serveur Vite redirige les requêtes commençant par `/api` vers le backend su
 
 Pour comprendre rapidement le volet création, ouvrir les fichiers suivants dans cet ordre :
 
-1. `vite/src/router/index.js`
-2. `vite/src/views/WorkspaceHomeView.vue`
-3. `vite/src/views/CreateScenarioView.vue`
-4. `vite/src/views/ScenarioDetailView.vue`
-5. `vite/src/api/scenarios.js`
-6. `src/main/java/org/titiplex/api/ScenarioApiController.java`
-7. `src/main/java/org/titiplex/service/ScenarioService.java`
+1. `frontend/src/router/index.js`
+2. `frontend/src/views/WorkspaceHomeView.vue`
+3. `frontend/src/views/CreateScenarioView.vue`
+4. `frontend/src/views/ScenarioDetailView.vue`
+5. `frontend/src/api/scenarios.js`
+6. `backend/src/main/java/org/titiplex/api/ScenarioApiController.java`
+7. `backend/src/main/java/org/titiplex/service/ScenarioService.java`
 
 ## 2. Technologies utilisées
 
@@ -158,7 +159,7 @@ router.push(`/scenarios/${scenarioId}`);
 Vite fournit le serveur de développement, transforme les composants Vue et produit les fichiers de production. Le build se lance avec :
 
 ```bash
-cd vite
+cd frontend
 npm run build
 ```
 
@@ -202,7 +203,7 @@ Le DTO représente la forme envoyée au frontend.
 
 ### 2.7 JPA, PostgreSQL et Flyway
 
-JPA relie les modèles Java aux tables. Tous les profils utilisent PostgreSQL. Le schéma est géré uniquement par les migrations Flyway de `src/main/resources/db/migration` ; Hibernate se contente de le valider (`ddl-auto=validate`) et ne crée ni ne modifie aucune table.
+JPA relie les modèles Java aux tables. Tous les profils utilisent PostgreSQL. Le schéma est géré uniquement par les migrations Flyway de `backend/src/main/resources/db/migration` ; Hibernate se contente de le valider (`ddl-auto=validate`) et ne crée ni ne modifie aucune table.
 
 Les anciennes migrations `V1` à `V16`, dont celles du volet création, sont regroupées dans la base de départ :
 
@@ -308,7 +309,7 @@ WAV PCM est utilisé lorsqu’un audio est converti ou découpé dans le navigat
 
 ### 4.1 Déclaration des routes
 
-Les routes sont définies dans `vite/src/router/index.js`.
+Les routes sont définies dans `frontend/src/router/index.js`.
 
 Les pages privées utilisent :
 
@@ -320,7 +321,7 @@ Avant chaque navigation, le routeur charge l’utilisateur si nécessaire. Il re
 
 ### 4.2 Recréation du composant lorsque l’URL change
 
-Le fichier `vite/src/App.vue` affiche la page courante.
+Le fichier `frontend/src/App.vue` affiche la page courante.
 
 ```vue
 <RouterView v-slot="{ Component, route }">
@@ -340,7 +341,7 @@ Cette ligne est importante pour le parcours suivant :
 
 ### 4.3 AppShell
 
-`vite/src/layouts/AppShell.vue` affiche l’en tête, la page, les notifications visuelles, l’enregistreur d’urgence et le pied de page.
+`frontend/src/layouts/AppShell.vue` affiche l’en tête, la page, les notifications visuelles, l’enregistreur d’urgence et le pied de page.
 
 Le bouton d’urgence est masqué dans le Studio :
 
@@ -354,7 +355,7 @@ Cette règle évite d’afficher deux outils d’enregistrement différents au m
 
 ### 5.1 WorkspaceHomeView
 
-`vite/src/views/WorkspaceHomeView.vue` représente la page Mes scénarios.
+`frontend/src/views/WorkspaceHomeView.vue` représente la page Mes scénarios.
 
 Elle charge :
 
@@ -377,7 +378,7 @@ window.dispatchEvent(
 
 ### 5.2 CreateScenarioView
 
-`vite/src/views/CreateScenarioView.vue` collecte :
+`frontend/src/views/CreateScenarioView.vue` collecte :
 
 ```text
 title
@@ -403,7 +404,7 @@ tags
 
 Les choix `audience`, `allowComments`, `allowTranscription` et `allowDownload` préparent donc une évolution de la page, mais ils ne sont pas encore stockés dans la base. Un nouveau scénario possède le statut persistant `DRAFT`. L’action de publication le fait passer à `PUBLIC`.
 
-Le client `vite/src/api/scenarios.js` envoie la création avec :
+Le client `frontend/src/api/scenarios.js` envoie la création avec :
 
 ```http
 POST /api/scenarios
@@ -420,7 +421,7 @@ Si l’URL contient `draftAudio` et `draftTitle`, le titre du brouillon préremp
 
 ### 6.1 Rôle de l’enregistreur
 
-`vite/src/components/EmergencyAudioRecorder.vue` permet d’enregistrer immédiatement une idée sans créer d’abord un scénario.
+`frontend/src/components/EmergencyAudioRecorder.vue` permet d’enregistrer immédiatement une idée sans créer d’abord un scénario.
 
 L’outil doit rester évident, rapide et indépendant du backend. Une panne temporaire du serveur ne doit pas empêcher la capture du brouillon.
 
@@ -501,7 +502,7 @@ L’identifiant est local. Il ne correspond pas à une ligne de la table `audio`
 
 ### 6.6 Clés localStorage
 
-Les clés sont construites dans `vite/src/utils/draftAudioStorage.js`.
+Les clés sont construites dans `frontend/src/utils/draftAudioStorage.js`.
 
 ```js
 const BASE_KEY = "vignette:unclaimed-draft-audios";
@@ -560,7 +561,7 @@ Une personne non connectée ouvre un Studio temporaire. Si elle se connecte ensu
 
 ### 7.2 Lecture du brouillon
 
-`vite/src/composables/useDraftAudioImport.js` relit le tableau JSON correspondant à l’utilisateur et cherche l’identifiant demandé.
+`frontend/src/composables/useDraftAudioImport.js` relit le tableau JSON correspondant à l’utilisateur et cherche l’identifiant demandé.
 
 ### 7.3 Data URL vers File
 
@@ -604,7 +605,7 @@ Si un doublon est trouvé, le Studio sélectionne la prise existante au lieu d�
 
 ### 8.1 Vue principale
 
-`vite/src/views/ScenarioDetailView.vue` est la vue centrale. Elle affiche le Studio pour les personnes qui peuvent modifier le scénario et le storyboard global ou le lecteur pour les autres personnes.
+`frontend/src/views/ScenarioDetailView.vue` est la vue centrale. Elle affiche le Studio pour les personnes qui peuvent modifier le scénario et le storyboard global ou le lecteur pour les autres personnes.
 
 Elle orchestre plusieurs groupes de données :
 
@@ -693,7 +694,7 @@ Lorsqu’une nouvelle opération modifie le contenu d’un scénario publié, el
 
 ### 9.1 Ajout d’une image
 
-Le composable `vite/src/composables/useSceneImageUpload.js` accepte les types courants suivants :
+Le composable `frontend/src/composables/useSceneImageUpload.js` accepte les types courants suivants :
 
 ```text
 PNG
@@ -799,7 +800,7 @@ Les presets actuels comprennent `GRID_2`, `GRID_3`, `CINEMATIC` et `MANGA`.
 
 ### 10.4 Calcul d’un élément
 
-`vite/src/utils/scenarioStoryboard.js` transforme une image en objet de rendu.
+`frontend/src/utils/scenarioStoryboard.js` transforme une image en objet de rendu.
 
 Exemple simplifié :
 
@@ -852,13 +853,13 @@ PATCH /api/thumbnails/{id}/title
 
 ### 11.1 Vue d’ensemble
 
-Le Vignette Maker se trouve dans `vite/src/components/VignetteMakerModal.vue`.
+Le Vignette Maker se trouve dans `frontend/src/components/VignetteMakerModal.vue`.
 
 Il permet de choisir un arrière plan, d’ajouter des personnages, de modifier leur apparence, de changer leur pose, de les déplacer, de les redimensionner, de gérer leur profondeur et d’ajouter des bulles.
 
 ### 11.2 Rendu actuel des arrière plans
 
-Dans la version actuelle du code, les arrière plans ne sont pas lus depuis des fichiers PNG. Ils sont dessinés par les fonctions Canvas de `vite/src/utils/vignetteBackgrounds.js`.
+Dans la version actuelle du code, les arrière plans ne sont pas lus depuis des fichiers PNG. Ils sont dessinés par les fonctions Canvas de `frontend/src/utils/vignetteBackgrounds.js`.
 
 `SCENES` relie un identifiant, un nom et une fonction :
 
@@ -885,7 +886,7 @@ Pour remplacer un arrière plan par un PNG à l’avenir, il faudra adapter `SCE
 
 ### 11.3 Personnages SVG
 
-`vite/src/utils/vignetteMakerArt.js` contient les options et les fonctions de dessin.
+`frontend/src/utils/vignetteMakerArt.js` contient les options et les fonctions de dessin.
 
 ```text
 SKINS
@@ -1035,7 +1036,7 @@ Le PNG devient une image normale du storyboard. Modifier plus tard ce PNG ne mod
 
 Le Studio autorise plusieurs prises par image. Une prise audio persistée appartient à un `thumbnailId` et possède un `idx`.
 
-`vite/src/composables/useVoiceTakes.js` assemble cinq composables :
+`frontend/src/composables/useVoiceTakes.js` assemble cinq composables :
 
 ```text
 useVoiceSelection
@@ -1057,7 +1058,7 @@ Les identifiants commençant par `local-` ne doivent pas être envoyés aux rout
 
 ### 12.3 Interface du recorder
 
-`vite/src/components/StudioRecorderPanel.vue` affiche :
+`frontend/src/components/StudioRecorderPanel.vue` affiche :
 
 1. la scène sélectionnée;
 2. la prise active;
@@ -1131,7 +1132,7 @@ Après l’envoi, le frontend recharge les prises de l’image afin d’utiliser
 
 ### 13.1 Point d’entrée
 
-`vite/src/composables/useAudioFileImport.js` reçoit un `File` provenant du sélecteur du navigateur.
+`frontend/src/composables/useAudioFileImport.js` reçoit un `File` provenant du sélecteur du navigateur.
 
 ### 13.2 Types envoyés directement
 
@@ -1191,9 +1192,9 @@ Le message d’erreur recommande les formats connus lorsque le décodage échoue
 
 ### 14.1 Séparation entre interface et traitement
 
-`vite/src/composables/useAudioTrimEditor.js` gère les poignées, les pourcentages, l’aperçu et la sauvegarde.
+`frontend/src/composables/useAudioTrimEditor.js` gère les poignées, les pourcentages, l’aperçu et la sauvegarde.
 
-`vite/src/utils/audioTrim.js` décode et réencode réellement l’audio.
+`frontend/src/utils/audioTrim.js` décode et réencode réellement l’audio.
 
 ### 14.2 Valeurs de découpage
 
@@ -1262,7 +1263,7 @@ scenarioId = identifiant du scénario
 
 ### 15.2 Composable principal
 
-`vite/src/composables/useBackgroundAmbience.js` gère la fenêtre, la liste, la sélection, l’import, les presets, la prévisualisation et le nettoyage des URL temporaires.
+`frontend/src/composables/useBackgroundAmbience.js` gère la fenêtre, la liste, la sélection, l’import, les presets, la prévisualisation et le nettoyage des URL temporaires.
 
 ### 15.3 Aucun choix par défaut
 
@@ -1272,7 +1273,7 @@ Choisir un preset dans la bibliothèque prépare ce choix, mais l’utilisateur 
 
 ### 15.4 Presets synthétisés
 
-`vite/src/utils/ambienceSynth.js` génère un court fichier WAV à partir de paramètres. Le Blob produit peut être écouté localement ou transformé en File puis envoyé comme une ambiance normale.
+`frontend/src/utils/ambienceSynth.js` génère un court fichier WAV à partir de paramètres. Le Blob produit peut être écouté localement ou transformé en File puis envoyé comme une ambiance normale.
 
 Le cache `presetAudioCache` évite de régénérer le même aperçu plusieurs fois. `disposePresetAudioCache` révoque toutes les Object URLs lors de la fermeture du Studio.
 
@@ -1338,7 +1339,7 @@ Ces deux réglages ne sont pas encore stockés dans le modèle backend. Ils revi
 
 `useScenarioAutoplay.js` joue les prises à l’intérieur du Studio et met en évidence la scène active.
 
-`vite/src/components/scenario/ScenarioReaderModal.vue` fournit une expérience plein écran avec vue globale et vue par scène.
+`frontend/src/components/scenario/ScenarioReaderModal.vue` fournit une expérience plein écran avec vue globale et vue par scène.
 
 ### 16.2 Construction de la file du Studio
 
@@ -1456,7 +1457,7 @@ Pour obtenir un vrai système de versions, il faudrait ajouter un modèle de ré
 
 ### 18.1 Client API frontend
 
-`vite/src/api/scenarios.js` regroupe les appels du volet scénario. Les composants et composables ne devraient pas construire chacun leur propre `fetch` lorsque la route appartient à ce domaine.
+`frontend/src/api/scenarios.js` regroupe les appels du volet scénario. Les composants et composables ne devraient pas construire chacun leur propre `fetch` lorsque la route appartient à ce domaine.
 
 Exemple :
 
@@ -1474,7 +1475,7 @@ export function publishScenario(id) {
 
 ### 18.2 apiFetch
 
-`vite/src/api/rest.js` fournit le comportement commun.
+`frontend/src/api/rest.js` fournit le comportement commun.
 
 Il ajoute `Accept: application/json`.
 
@@ -1636,7 +1637,7 @@ updatedAt
 Le service se trouve dans :
 
 ```text
-src/main/java/org/titiplex/service/storage/FileStorageService.java
+backend/src/main/java/org/titiplex/service/storage/FileStorageService.java
 ```
 
 Le dossier par défaut est :
@@ -1701,94 +1702,94 @@ Le frontend ne remplace jamais la sécurité du backend. Masquer un bouton amél
 ### 20.1 Navigation et structure globale
 
 ```text
-vite/src/App.vue
-vite/src/router/index.js
-vite/src/layouts/AppShell.vue
+frontend/src/App.vue
+frontend/src/router/index.js
+frontend/src/layouts/AppShell.vue
 ```
 
 ### 20.2 Espace personnel et création
 
 ```text
-vite/src/views/WorkspaceHomeView.vue
-vite/src/views/CreateScenarioView.vue
-vite/src/api/scenarios.js
+frontend/src/views/WorkspaceHomeView.vue
+frontend/src/views/CreateScenarioView.vue
+frontend/src/api/scenarios.js
 ```
 
 ### 20.3 Enregistrement d’urgence
 
 ```text
-vite/src/components/EmergencyAudioRecorder.vue
-vite/src/utils/draftAudioStorage.js
-vite/src/composables/useDraftAudioImport.js
+frontend/src/components/EmergencyAudioRecorder.vue
+frontend/src/utils/draftAudioStorage.js
+frontend/src/composables/useDraftAudioImport.js
 ```
 
 ### 20.4 Studio
 
 ```text
-vite/src/views/ScenarioDetailView.vue
-vite/src/components/StudioRecorderPanel.vue
-vite/src/components/ThumbnailCard.vue
+frontend/src/views/ScenarioDetailView.vue
+frontend/src/components/StudioRecorderPanel.vue
+frontend/src/components/ThumbnailCard.vue
 ```
 
 ### 20.5 Images et storyboard
 
 ```text
-vite/src/composables/useSceneImageUpload.js
-vite/src/composables/useThumbnailLifecycle.js
-vite/src/composables/useThumbnailResize.js
-vite/src/composables/useThumbnailDragReorder.js
-vite/src/utils/scenarioStoryboard.js
+frontend/src/composables/useSceneImageUpload.js
+frontend/src/composables/useThumbnailLifecycle.js
+frontend/src/composables/useThumbnailResize.js
+frontend/src/composables/useThumbnailDragReorder.js
+frontend/src/utils/scenarioStoryboard.js
 ```
 
 ### 20.6 Vignette Maker
 
 ```text
-vite/src/components/VignetteMakerModal.vue
-vite/src/utils/vignetteMakerArt.js
-vite/src/utils/vignetteBackgrounds.js
-vite/src/api/vignetteScenes.js
+frontend/src/components/VignetteMakerModal.vue
+frontend/src/utils/vignetteMakerArt.js
+frontend/src/utils/vignetteBackgrounds.js
+frontend/src/api/vignetteScenes.js
 ```
 
 ### 20.7 Audio
 
 ```text
-vite/src/composables/useVoiceTakes.js
-vite/src/composables/useVoiceSelection.js
-vite/src/composables/useAudioGloss.js
-vite/src/composables/useQuickRecording.js
-vite/src/composables/useAudioFileImport.js
-vite/src/composables/useDraftAudioImport.js
-vite/src/composables/useAudioTrimEditor.js
-vite/src/utils/audioTrim.js
+frontend/src/composables/useVoiceTakes.js
+frontend/src/composables/useVoiceSelection.js
+frontend/src/composables/useAudioGloss.js
+frontend/src/composables/useQuickRecording.js
+frontend/src/composables/useAudioFileImport.js
+frontend/src/composables/useDraftAudioImport.js
+frontend/src/composables/useAudioTrimEditor.js
+frontend/src/utils/audioTrim.js
 ```
 
 ### 20.8 Ambiance et lecteur
 
 ```text
-vite/src/composables/useBackgroundAmbience.js
-vite/src/utils/ambienceSynth.js
-vite/src/composables/useScenarioAutoplay.js
-vite/src/composables/useScenarioReader.js
-vite/src/components/scenario/ScenarioReaderModal.vue
+frontend/src/composables/useBackgroundAmbience.js
+frontend/src/utils/ambienceSynth.js
+frontend/src/composables/useScenarioAutoplay.js
+frontend/src/composables/useScenarioReader.js
+frontend/src/components/scenario/ScenarioReaderModal.vue
 ```
 
 ### 20.9 Backend
 
 ```text
-src/main/java/org/titiplex/api/ScenarioApiController.java
-src/main/java/org/titiplex/api/ThumbnailApiController.java
-src/main/java/org/titiplex/api/AudioApiController.java
-src/main/java/org/titiplex/api/VignetteSceneApiController.java
+backend/src/main/java/org/titiplex/api/ScenarioApiController.java
+backend/src/main/java/org/titiplex/api/ThumbnailApiController.java
+backend/src/main/java/org/titiplex/api/AudioApiController.java
+backend/src/main/java/org/titiplex/api/VignetteSceneApiController.java
 
-src/main/java/org/titiplex/service/ScenarioService.java
-src/main/java/org/titiplex/service/ThumbnailService.java
-src/main/java/org/titiplex/service/AudioService.java
-src/main/java/org/titiplex/service/VignetteSceneService.java
+backend/src/main/java/org/titiplex/service/ScenarioService.java
+backend/src/main/java/org/titiplex/service/ThumbnailService.java
+backend/src/main/java/org/titiplex/service/AudioService.java
+backend/src/main/java/org/titiplex/service/VignetteSceneService.java
 
-src/main/java/org/titiplex/persistence/model/Scenario.java
-src/main/java/org/titiplex/persistence/model/Thumbnail.java
-src/main/java/org/titiplex/persistence/model/Audio.java
-src/main/java/org/titiplex/persistence/model/VignetteScene.java
+backend/src/main/java/org/titiplex/persistence/model/Scenario.java
+backend/src/main/java/org/titiplex/persistence/model/Thumbnail.java
+backend/src/main/java/org/titiplex/persistence/model/Audio.java
+backend/src/main/java/org/titiplex/persistence/model/VignetteScene.java
 ```
 
 ### 20.10 Si je veux modifier une fonctionnalité
@@ -1832,7 +1833,7 @@ Pour modifier la publication, lire `publishCurrentScenario`, `confirmUpdatePubli
 ### 21.1 Frontend unitaire
 
 ```bash
-cd vite
+cd frontend
 npm run test:run
 ```
 
@@ -1866,7 +1867,7 @@ La vue du Studio vérifie le chargement, la publication, l’import d’image, l
 ### 21.3 Playwright
 
 ```bash
-cd vite
+cd frontend
 npx playwright test
 ```
 
@@ -1888,6 +1889,7 @@ Les appels API sont simulés dans ces tests. Un test Playwright vert confirme le
 ### 21.4 Backend
 
 ```bash
+cd backend
 mvn test
 ```
 
@@ -1907,7 +1909,7 @@ Les tests MockMvc vérifient aussi l’authentification et le jeton CSRF.
 ### 21.5 Build de production
 
 ```bash
-cd vite
+cd frontend
 npm run build
 ```
 
@@ -2244,13 +2246,14 @@ git diff --check
 ```
 
 ```bash
-cd vite
+cd frontend
 npm run test:run
 npm run build
 npx playwright test
 ```
 
 ```bash
+cd backend
 mvn test
 ```
 
