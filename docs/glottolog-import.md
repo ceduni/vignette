@@ -1,389 +1,225 @@
-# Import Glottolog — Documentation du processus
+# Import Glottolog
 
-> **V1 (2026)** : le pipeline d’import est désormais un **worker Python externe**
-> qui écrit directement dans PostgreSQL. Java ne lance plus Python, n’importe plus
-> le CSV et ne planifie plus l’auto-update. Java gère la config admin (auto on/off,
-> fréquence en jours) et dépose les demandes manuelles en base. L’état opérationnel
-> (`next_run_at`, checksums, statuts, retries, verrous) appartient à Python
-> (`glottolog_pipeline_state`). Voir `backend/scripts/glottolog_worker/`.
->
-> L’ancien chemin Java (`ProcessBuilder`, `@Scheduled`, import CSV :
-> `LanguageImportService`, `GlottologUpdateService`, `GlottologUpdateJobService`,
-> `GlottologScheduledUpdateService`) a été **supprimé** ; il reste consultable dans
-> l’historique git. Les sections plus bas qui citent ces classes décrivent donc
-> l’ancien fonctionnement. Le script `backend/scripts/download_glottolog_languoid.py` est
-> conservé : le worker Python le réutilise.
->
-> ### Lancer le worker (PostgreSQL requis)
->
-> ```bash
-> pip install -r backend/scripts/glottolog_worker/requirements.txt
-> cp backend/scripts/glottolog_worker/.env.example backend/scripts/glottolog_worker/.env
-> # Éditer .env : GLOTTOLOG_SMTP_USER / FROM = ton Gmail
-> #               GLOTTOLOG_SMTP_PASSWORD = App Password Google (16 chars)
-> # Ne jamais committer le fichier .env
-> export DATABASE_URL='postgresql://user:pass@localhost:5432/vignette'
-> # ou PGHOST / PGPORT / PGDATABASE / PGUSER / PGPASSWORD
-> cd backend/scripts && python -m glottolog_worker          # boucle événementielle
-> cd backend/scripts && python -m glottolog_worker --once   # un seul cycle
-> ```
->
-> Test email : `cd backend/scripts && python -m glottolog_worker.send_test_email --to ton.adresse@gmail.com`
-> Dans l’admin → Schedule, renseigner aussi **Notification email** (destinataire).
->
-> Le worker **ne poll pas** toutes les 30s pour savoir si 14 jours sont passés.
-> Il lit `next_run_at`, dort jusqu’à cette date, et se réveille sur :
-> - `NOTIFY glottolog_wake` (demande manuelle ou changement de config),
-> - `next_run_at` / `next_retry_at` atteint,
-> - contrôle de secours (`GLOTTOLOG_SAFETY_CHECK_SECONDS`, défaut **6 h**),
-> - redémarrage (si `next_run_at` est déjà dépassé → exécution immédiate).
->
-> Admin → **Update** dépose une demande `PENDING` ; un trigger PG notifie le worker.
-> **Schedule** (auto + fréquence jours) est relu par Python qui recalcule `next_run_at`.
-
-Ce document explique **en détail** comment les données de langues de Glottolog
-sont récupérées, filtrées, normalisées puis synchronisées dans la base de
-l'application. Il détaille surtout **pourquoi la comparaison avec la source
-externe est aussi rapide**, ce que sont les notions de **checksum** et de
-**fingerprint local**, et **tous les cas** qui peuvent se produire lors d'un
-import.
-
----
+Ce document explique comment le catalogue de langues de l'application est rempli et tenu à jour à
+partir de [Glottolog](https://glottolog.org) : qui fait quoi, comment le worker décide s'il y a du
+travail, ce qui se passe pendant un import, et comment le lancer ou le tester en local.
 
 ## 1. Vue d'ensemble
 
-L'import repose sur une idée simple : **ne jamais refaire un travail déjà fait.**
-
-Un cycle complet télécharge ~200 Mo d'archive CLDF depuis Zenodo, la décompresse,
-lit plusieurs CSV, reconstruit un `languoid.csv` filtré, puis écrit en base. C'est
-coûteux. On veut donc pouvoir répondre « rien à faire » en **quelques
-millisecondes** quand rien n'a changé.
-
-Pour cela, le système compare la source à **trois niveaux**, du moins cher au
-plus cher :
-
-| Niveau | Ce qu'on compare | Coût | Évite… |
-|--------|------------------|------|--------|
-| 1. **Checksum Zenodo** | Empreinte du zip distant vs `.zenodo.fingerprint` local | 1 requête API (~quelques Ko) | Le téléchargement + décompression |
-| 2. **Hash du CSV** | SHA-256 du `languoid.csv` vs `.imported.sha256` | Lecture d'un fichier local | L'écriture en base |
-| 3. **Diff ligne à ligne** | Chaque langue CSV vs la ligne en base | Parcours en mémoire | Les écritures inutiles (rows identiques) |
-
-> L'idée clé : **on compare des empreintes, pas les contenus complets.** Comparer
-> deux chaînes de 64 caractères est instantané ; télécharger et relire 200 Mo ne
-> l'est pas.
-
-### Schéma du flux
+L'import est fait par un **worker Python** (`backend/scripts/glottolog_worker/`) qui écrit
+directement dans PostgreSQL. Java ne télécharge rien et n'importe rien : il gère seulement les
+réglages de l'admin et dépose les demandes en base. Les deux communiquent **uniquement par la
+base de données**.
 
 ```
-Admin / Scheduler
-      │  startJob()
-      ▼
-GlottologUpdateJobService  ── exécute en tâche de fond (1 thread), publie la progression
-      │  downloadAndSync()
-      ▼
-GlottologUpdateService
-      │  1) fetchRemoteFingerprint()  ── API Zenodo  ─────────► compare au .zenodo.fingerprint
-      │  2) runDownloadScript()       ── (seulement si nécessaire)
-      │        └── backend/scripts/download_glottolog_languoid.py
-      │  3) sha256(languoid.csv)      ─────────────────────────► compare au .imported.sha256
-      │  4) syncFromCsv()
-      ▼
-LanguageImportService  ── lit le CSV, filtre, normalise, écrit inserts/updates/suppressions
-      ▼
-Base de données (PostgreSQL)
+Admin (dashboard)
+   │  PUT  /api/admin/glottolog/settings         → glottolog_admin_settings
+   │  POST /api/admin/glottolog/update/request   → glottolog_update_request (PENDING)
+   ▼
+Java (Spring)  ── écrit en base ──►  trigger PostgreSQL  ── NOTIFY glottolog_wake ──┐
+                                                                                    ▼
+                                                              Worker Python (glottolog_worker)
+                                                                 │ 1. empreinte Zenodo
+                                                                 │ 2. téléchargement + transformation
+                                                                 │ 3. validation
+                                                                 │ 4. import (upsert) dans `language`
+                                                                 ▼
+                                    glottolog_pipeline_state · glottolog_update_history · glottolog_notification
+                                                                 │
+Java relit ces tables pour le dashboard (historique, statut, emails envoyés) ◄─────┘
 ```
-
----
-
-## 2. Les acteurs
 
 | Composant | Rôle |
 |-----------|------|
-| `backend/scripts/download_glottolog_languoid.py` | Télécharge le zip CLDF depuis Zenodo, le décompresse, filtre et écrit `languoid.csv`. Fait aussi sa **propre** vérification checksum. |
-| `GlottologUpdateService.java` | Orchestre le tout : check Zenodo, appel du script, hash du CSV, décision « skip ou pas », appel de la sync. |
-| `LanguageImportService.java` | Lit `languoid.csv`, applique la sélection/normalisation, calcule les inserts/updates/suppressions et écrit en base. |
-| `GlottologUpdateJobService.java` | Rend l'import **asynchrone** : lance le job sur un thread dédié et expose l'avancement (barre de progression, logs). |
-| `GlottologScheduledUpdateService.java` | Déclenche automatiquement un import quand la fréquence configurée est atteinte. |
-| `GlottologAdminService.java` | Réglages admin (auto-update on/off, fréquence) + historique des imports. |
+| `GlottologAdminService.java` | Réglages admin (auto-update, fréquence en jours, email de notification), dépôt des demandes manuelles, lecture de l'historique et des notifications. |
+| `GlottologPythonBootstrapService.java` | Au démarrage de Java, si la table `language` est vide et que l'import de démarrage est activé, lance `python3 -m glottolog_worker --bootstrap` (voir §6). |
+| `glottolog_worker/worker.py` | Boucle principale : décide s'il y a du travail, prend le verrou, lance le pipeline, gère les erreurs et les relances. |
+| `glottolog_worker/pipeline.py` | Les étapes d'un import : empreinte Zenodo, téléchargement, transformation, validation, écriture en base. |
+| `glottolog_worker/db.py` | Tout le SQL du worker (état, verrou, demandes, historique, upsert des langues). |
+| `glottolog_worker/notify.py` | Email envoyé à l'admin après chaque exécution. |
+| `scripts/download_glottolog_languoid.py` | Fonctions réutilisées par le pipeline : API Zenodo, téléchargement, lecture du CLDF, normalisation des noms, sélection des langues. |
 
----
+## 2. Les tables
 
-## 3. Checksum et fingerprint : les deux notions clés
+| Table | Écrite par | Contenu |
+|-------|-----------|---------|
+| `glottolog_admin_settings` (ligne `id = 1`) | Java | `auto_update_enabled`, `frequency_days`, `notification_email`. |
+| `glottolog_update_request` | Java (création), worker (suivi) | Une ligne par clic sur **Update** : `PENDING` → `CLAIMED` → `RUNNING` → `SUCCEEDED` / `FAILED`. |
+| `glottolog_pipeline_state` (ligne `id = 1`) | Worker | État courant : statut, `next_run_at`, `last_imported_checksum`, nombre d'essais, `next_retry_at`, verrou. |
+| `glottolog_update_history` | Worker | Une ligne par exécution : déclencheur, durée, lignes lues/retenues, insertions, erreur éventuelle. |
+| `glottolog_notification` | Worker | Une ligne par email envoyé (ou échoué). |
+| `language` | Worker | Le catalogue lui-même. |
 
-### 3.1 Qu'est-ce qu'un checksum ?
+Un trigger (migration `V2`) envoie `NOTIFY glottolog_wake` quand une demande passe à `PENDING`
+(`manual_request`) ou quand les réglages changent (`config_changed`). C'est ce qui réveille le worker
+immédiatement.
 
-Un **checksum** (ou empreinte / hash) est une **courte signature calculée à
-partir du contenu d'un fichier**. Sa propriété essentielle :
+## 3. Quand le worker travaille-t-il ?
 
-- Le **même contenu** produit **toujours** le même checksum.
-- **La moindre modification** (un octet) change complètement le checksum.
+Le worker **ne vérifie pas en boucle** toutes les 30 secondes. Il calcule combien de temps dormir,
+puis se réveille sur le premier de ces événements :
 
-Ça permet de répondre à la question *« ce fichier a-t-il changé ? »* **sans
-comparer les fichiers octet par octet** : on compare juste les deux signatures.
+- un `NOTIFY glottolog_wake` (demande manuelle ou réglages modifiés) ;
+- `next_run_at` atteint (mise à jour automatique) ;
+- `next_retry_at` atteint (relance après une erreur) ;
+- le contrôle de secours, toutes les **6 h** par défaut (`GLOTTOLOG_SAFETY_CHECK_SECONDS`), au cas où
+  un `NOTIFY` aurait été perdu ;
+- son propre redémarrage : tout ce qui est déjà dû est exécuté tout de suite.
 
-Deux algorithmes sont utilisés dans ce projet :
+À chaque réveil, il choisit le travail dans cet ordre de priorité :
 
-- **MD5** : c'est ce que **Zenodo** publie pour le zip CLDF. On ne le calcule
-  pas nous-mêmes, on le lit dans la réponse de l'API. Format :
-  `md5:a90ec97b56abb432dc02ca7b5a838272`.
-- **SHA-256** : c'est ce que **nous** calculons localement sur le
-  `languoid.csv` généré, pour détecter si le CSV a changé depuis le dernier
-  import réussi. Format : chaîne hexadécimale de 64 caractères.
+1. **Manuel** : une demande `PENDING`, ou une demande bloquée dont le worker ne donne plus de
+   nouvelles depuis 5 min (`GLOTTOLOG_REQUEST_STALE_SECONDS`).
+2. **Relance** : une exécution précédente a échoué et `next_retry_at` est passé.
+3. **Automatique** : l'auto-update est activé et `next_run_at` est passé.
 
-> Pourquoi deux algos ? MD5 vient de Zenodo (on subit leur choix). SHA-256 est
-> notre choix côté application car plus robuste ; comme on calcule ce hash
-> nous-mêmes, on peut prendre le meilleur.
+Quand l'admin change la fréquence, le worker le voit (via `config_changed`) et recalcule
+`next_run_at = maintenant + frequency_days`. Après chaque exécution réussie, `next_run_at` est
+repoussé de `frequency_days`.
 
-### 3.2 Qu'est-ce que le fingerprint local ?
+### Un seul import à la fois
 
-Le **fingerprint local** est un petit fichier texte, posé **à côté** du
-`languoid.csv`, qui **mémorise l'état de la dernière opération réussie**. Il
-sert de « mémoire » pour savoir si quelque chose a bougé depuis.
+Avant de travailler, le worker prend un **verrou** dans `glottolog_pipeline_state` (`lock_owner`,
+`lock_expires_at`, 10 min par défaut). Pendant l'import, il le renouvelle toutes les 30 s
+(heartbeat). Si un worker plante, le verrou expire et un autre peut reprendre. Deux workers branchés
+sur la même base ne lancent donc jamais deux imports en même temps.
 
-Il y a **deux** fichiers de mémoire, à côté de
-`backend/data/glottolog/languoid.csv` :
+## 4. Le déroulement d'un import
 
-#### a) `languoid.csv.zenodo.fingerprint` — mémoire de la **source distante**
+Le statut courant (`current_status`) est mis à jour à chaque étape, ce qui permet de suivre
+l'avancement depuis le dashboard.
 
+| Étape | Statut | Ce qui se passe |
+|-------|--------|-----------------|
+| 1 | `CHECKING_REMOTE` | Lecture de la fiche Zenodo de la version demandée (`GLOTTOLOG_VERSION`, défaut `5.3`) : quelques Ko de JSON, pas le zip. On y lit le checksum MD5 du zip CLDF. |
+| 2 | `NO_CHANGE` *(fin)* | Si ce checksum est égal à `last_imported_checksum` : la release n'a pas changé, **rien n'est téléchargé ni écrit**. |
+| 3 | `DOWNLOADING` | Téléchargement du zip CLDF (~200 Mo) dans `backend/data/glottolog-cache/`, sauf s'il y est déjà, puis décompression. |
+| 4 | `TRANSFORMING` | Lecture des CSV CLDF, construction d'une ligne par languoid, normalisation des noms (§5.1), sélection des langues à garder (§5.2). |
+| 5 | `VALIDATING` | La sélection ne doit pas être vide, et chaque ligne doit avoir `id`, `name` et `level`. Sinon l'import s'arrête **avant** d'écrire en base. |
+| 6 | `IMPORTING` | Upsert par lots de 500 dans `language`, **dans une seule transaction**. Les langues absentes de la nouvelle sélection ne sont pas supprimées : elles passent à `present_in_latest_glottolog = false`. |
+| 7 | `COMPLETED` *(fin)* | `last_imported_checksum` prend la valeur du checksum Zenodo, la ligne d'historique est complétée, et l'admin reçoit un email s'il en a configuré un. |
+
+Pourquoi c'est rapide quand rien n'a changé : la comparaison porte sur **deux courtes chaînes** (le
+checksum publié par Zenodo et celui du dernier import réussi, gardé en base). Zenodo a déjà calculé
+l'empreinte du zip, le worker n'a qu'à la lire.
+
+À l'étape 4, le worker écrit aussi `backend/data/glottolog/languoid.csv` et son fichier
+`.zenodo.fingerprint`. Ces deux fichiers servent seulement au débogage : la décision « importer ou
+pas » ne dépend que de la base.
+
+## 5. Ce qui est importé
+
+### 5.1 Normalisation des noms
+
+Glottolog écrit certains caractères en ASCII. Ils sont remplacés par les bons caractères Unicode
+(`normalize_language_name`) :
+
+- **clics khoïsan** : `//` → `ǁ` (ex. `//Xegwi` → `ǁXegwi`), `/` → `ǀ`, `=/` → `ǂ`, `!` → `ǃ` ;
+- **coup de glotte** : l'apostrophe `'` devient le saltillo `ꞌ` (ex. `'Are'are` → `ꞌAreꞌare`), sans
+  toucher aux possessifs anglais (`Bird's`) ni aux élisions françaises (`d'Ivoire`).
+
+### 5.2 Sélection
+
+Tout Glottolog n'est pas importé (`select_for_import`). On garde :
+
+- les **langues et dialectes rattachés à au moins un pays** ;
+- **toutes leurs familles ancêtres** (en remontant `family_id` et `parent_id`), pour pouvoir les
+  regrouper sur la carte et dans le catalogue.
+
+Le reste (dialectes sans pays, familles sans aucune langue retenue…) est ignoré.
+
+## 6. Les trois façons de déclencher un import
+
+| Déclencheur | Comment | `trigger_type` |
+|-------------|---------|----------------|
+| **Manuel** | Admin → Glottolog → **Update**. Java crée une demande `PENDING`, le trigger réveille le worker. | `MANUAL` |
+| **Automatique** | Admin → **Schedule** : activer l'auto-update et choisir une fréquence en jours. | `AUTO` |
+| **Démarrage** | Java démarre sur une base sans aucune langue, avec `APP_GLOTTOLOG_BOOTSTRAP_IMPORT` à `true` (valeur par défaut en profil `dev`, `false` en `prod`). Java lance `python3 -m glottolog_worker --bootstrap` et attend jusqu'à 45 min. | `AUTO` (par `system:startup-bootstrap`) |
+
+## 7. Erreurs et relances
+
+Chaque étape a son propre statut d'échec : `FAILED_FETCH` (Zenodo ou téléchargement),
+`FAILED_TRANSFORM`, `FAILED_VALIDATION`, `FAILED_IMPORT`. En cas d'échec :
+
+- l'import en base est annulé (rollback) : le catalogue reste dans son état précédent ;
+- l'historique et la demande éventuelle passent à `FAILED`, avec le message d'erreur ;
+- une **relance** est planifiée avec un délai qui double à chaque essai : 1 min, 2 min, 4 min…,
+  plafonné à 1 h (`GLOTTOLOG_RETRY_BASE_SECONDS`, `GLOTTOLOG_RETRY_MAX_SECONDS`) ;
+- l'admin reçoit un email si une adresse est configurée.
+
+Le compteur d'essais revient à 0 au premier succès.
+
+## 8. Emails de notification
+
+Après chaque exécution, le worker écrit à l'adresse saisie dans Admin → Schedule →
+**Notification email**. L'envoi passe :
+
+- par **Gmail** si `GLOTTOLOG_SMTP_USER` et `GLOTTOLOG_SMTP_PASSWORD` (un mot de passe
+  d'application Google) sont définis dans `backend/scripts/glottolog_worker/.env` ;
+- sinon par un serveur SMTP local sur `127.0.0.1:1025` (`python3 run_mail_catcher.py` depuis
+  `backend/scripts/` enregistre les emails dans `backend/data/glottolog/mail-catcher/`).
+
+Un email qui n'a pas pu partir est gardé dans `backend/data/glottolog/outbox/`. Chaque tentative est
+tracée dans `glottolog_notification`.
+
+## 9. Lancer et tester en local
+
+Depuis `backend/` :
+
+```bash
+pip3 install -r scripts/glottolog_worker/requirements.txt
+cp scripts/glottolog_worker/.env.example scripts/glottolog_worker/.env   # emails, optionnel
+cd scripts
+python3 -m glottolog_worker              # boucle normale (Ctrl+C pour arrêter)
+python3 -m glottolog_worker --once       # un seul cycle, puis s'arrête
+python3 -m glottolog_worker --bootstrap  # force un import complet
 ```
-version=5.3
-recordId=18840967
-checksum=md5:a90ec97b56abb432dc02ca7b5a838272
-```
 
-- `version` : la version de Glottolog demandée (ex. `5.3`).
-- `recordId` : l'identifiant du dépôt Zenodo correspondant.
-- `checksum` : le **MD5 du zip distant** au moment du dernier téléchargement.
+Le worker se connecte avec `DATABASE_URL`, ou à défaut `PGHOST` / `PGPORT` / `PGDATABASE` / `PGUSER` /
+`PGPASSWORD` (par défaut : la base locale `vignette`). Java doit avoir démarré au moins une fois pour
+que la ligne `glottolog_admin_settings` existe.
 
-À chaque cycle, on interroge l'API Zenodo, on récupère le checksum distant
-**actuel**, et on le compare à celui stocké ici. **S'ils sont identiques → la
-release Glottolog n'a pas changé → inutile de télécharger.**
+Pour tester sans attendre :
 
-#### b) `languoid.csv.imported.sha256` — mémoire du **CSV importé en base**
+| Besoin | Commande (depuis `backend/scripts/`, worker lancé à côté) |
+|--------|----------------------------------------------------------|
+| Déclencher l'auto-update maintenant | `python3 -m glottolog_worker.force_auto --due-now` |
+| …dans 15 s | `python3 -m glottolog_worker.force_auto --due-in 15` |
+| Forcer un vrai téléchargement + import | `python3 -m glottolog_worker.force_auto --due-now --simulate-change` |
+| Tester l'envoi d'email | `python3 -m glottolog_worker.send_test_email --to toi@example.com` |
+| Tests unitaires du worker | `python3 -m unittest glottolog_worker.test_validate glottolog_worker.test_wait` |
 
-```
-b328f7d9e2f9298a5bbe70bd9be96a2b7764f54994fa3d22c661e7a4500060c2
-```
+`--simulate-change` modifie `last_imported_checksum`, ce qui oblige le prochain cycle à tout refaire.
+C'est aussi la marche à suivre après une modification de la normalisation ou de la sélection : comme
+la release Zenodo n'a pas changé, le worker répondrait sinon `NO_CHANGE`.
 
-- Une seule ligne : le **SHA-256 du `languoid.csv`** tel qu'il était lors du
-  **dernier import réussi en base**.
+## 10. Réglages du worker
 
-À chaque cycle, on recalcule le SHA-256 du CSV présent sur le disque et on le
-compare à cette valeur. **S'ils sont identiques → le CSV n'a pas changé depuis
-la dernière écriture en base → inutile d'écrire en base.**
+Toutes ces variables sont facultatives. Elles se mettent dans l'environnement ou dans
+`backend/scripts/glottolog_worker/.env`.
 
-> **Pourquoi deux mémoires séparées ?** Parce que les deux questions sont
-> indépendantes :
-> - « La *source Zenodo* a-t-elle changé ? » → `.zenodo.fingerprint`
-> - « Le *CSV local* a-t-il changé ? » → `.imported.sha256`
->
-> Exemple concret : on corrige la normalisation des clics (`//Xegwi` → `ǁXegwi`)
-> **sans** que Zenodo ne bouge. Le checksum Zenodo est identique (on saute le
-> téléchargement), **mais** le CSV régénéré est différent → le SHA-256 change →
-> la sync en base se fait quand même. Les deux mémoires évitent de rater ce cas.
+| Variable | Défaut | Rôle |
+|----------|--------|------|
+| `DATABASE_URL` | — | Connexion PostgreSQL (prioritaire sur les `PG*`). Pour Supabase : le *session pooler*, port 5432 (le *transaction pooler* casse `LISTEN/NOTIFY`). |
+| `GLOTTOLOG_VERSION` | `5.3` | Version de Glottolog à importer. |
+| `GLOTTOLOG_SAFETY_CHECK_SECONDS` | `21600` (6 h) | Réveil de secours. |
+| `GLOTTOLOG_LOCK_TTL_SECONDS` | `600` | Durée de vie du verrou sans heartbeat. |
+| `GLOTTOLOG_HEARTBEAT_INTERVAL_SECONDS` | `30` | Fréquence de renouvellement du verrou. |
+| `GLOTTOLOG_REQUEST_STALE_SECONDS` | `300` | Délai après lequel une demande abandonnée est reprise. |
+| `GLOTTOLOG_RETRY_BASE_SECONDS` / `GLOTTOLOG_RETRY_MAX_SECONDS` | `60` / `3600` | Délai de la première relance / délai maximum. |
+| `GLOTTOLOG_CACHE_DIR` / `GLOTTOLOG_DATA_DIR` | `data/glottolog-cache` / `data/glottolog` | Dossiers du zip et du CSV (relatifs à `backend/`). |
+| `GLOTTOLOG_SMTP_*` | — | Envoi des emails (voir §8 et `.env.example`). |
 
----
-
-## 4. Pourquoi la comparaison externe est-elle si rapide ?
-
-Quand tu déclenches un import et que rien n'a changé, voici ce qui se passe
-réellement :
-
-1. **Une seule requête HTTP GET** vers `https://zenodo.org/api/records/18840967`.
-   La réponse est du **JSON de métadonnées** (quelques Ko), pas le zip. On y lit
-   le champ `checksum` du fichier CLDF `.zip`.
-2. On compare cette valeur (`md5:...`) à celle du `.zenodo.fingerprint` local.
-   C'est une **comparaison de deux chaînes** → instantané.
-3. Si égal : **on ne télécharge rien** (on économise ~200 Mo et la décompression).
-4. On lit le SHA-256 déjà stocké et on constate que le CSV n'a pas changé →
-   **on n'écrit rien en base.**
-
-Autrement dit, la « comparaison extérieure » ne télécharge jamais les données
-elles-mêmes : elle télécharge **la fiche descriptive** qui contient déjà
-l'empreinte calculée par Zenodo. C'est Zenodo qui a fait le travail de hachage à
-la publication ; nous, on ne fait que **lire** et **comparer** deux courtes
-chaînes.
-
-> Code correspondant : `fetchRemoteFingerprint()` fait le GET et extrait le
-> checksum ; `downloadAndSync()` calcule `skipDownload` à partir de la comparaison
-> `remoteFingerprint.equals(localFingerprint)`.
-
----
-
-## 5. Le processus complet, étape par étape
-
-Point d'entrée : `GlottologUpdateService.downloadAndSync(...)`.
-
-### Étape 0 — Vérification préalable
-`assertUpdateEnabled()` : si l'update est désactivé côté serveur, on renvoie
-`503 SERVICE_UNAVAILABLE`. On prépare les dossiers de sortie et de cache.
-
-### Étape 1 — Check Zenodo (stage `CHECKING_REMOTE`)
-- `fetchRemoteFingerprintQuietly(version)` interroge l'API Zenodo.
-  - `resolveZenodoRecordId()` : le `recordId` est connu d'avance pour les
-    versions listées dans `KNOWN_ZENODO_RECORDS` (ex. `5.3 → 18840967`) ; sinon
-    on fait une recherche par titre sur l'API.
-  - On parcourt les fichiers du dépôt, on prend le `.zip` qui contient `cldf`, et
-    on lit son `checksum`.
-  - « Quietly » = si le réseau ou l'API est indisponible, on renvoie `null` au
-    lieu de planter : on **retombe** simplement sur le flux classique (download).
-- On lit le `.zenodo.fingerprint` local.
-- **Décision `skipDownload`** = remote non nul **ET** égal au local **ET** le CSV
-  existe et n'est pas vide.
-
-### Étape 2 — Téléchargement (stage `DOWNLOADING`, seulement si `!skipDownload`)
-- On lance `backend/scripts/download_glottolog_languoid.py` via `ProcessBuilder`, avec
-  `--output`, `--cache-dir`, `--version`.
-- Chaque ligne de sortie du script est renvoyée en direct à l'UI (logs +
-  progression estimée de 8 % à ~40 %).
-- **Le script fait AUSSI sa propre vérification Zenodo** (voir §7) : même si le
-  backend décide de lancer le script, le script peut répondre
-  `GLOTTOLOG_SOURCE_UNCHANGED=1` et ne rien retélécharger si son propre
-  fingerprint concorde.
-- Si le CSV final est manquant ou vide → `502 BAD_GATEWAY`.
-
-### Étape 3 — Comparaison avec le dernier import (stage `COMPARING_SOURCE`)
-- `previewFromCsv()` lit le CSV et calcule un aperçu (lignes source, lignes
-  retenues, nombre actuel en base).
-- `newHash = sha256Hex(csv)` et `previousHash = readImportedHash(csv)`.
-- **Décision `skipSync`** = `previousHash` existe **ET** égal à `newHash` **ET**
-  la base contient déjà des données (`databaseCount > 0`).
-  - Si vrai : on réécrit les fingerprints (pour garder la mémoire à jour) et on
-    renvoie un `unchangedResult` (stage `SOURCE_UNCHANGED`, 100 %). **Aucune
-    écriture en base.**
-
-### Étape 4 — Synchronisation (stages `PREPARING_SYNC` → `WRITING_DATABASE`)
-`LanguageImportService.syncFromCsv(...)` :
-1. **Lecture + normalisation** de chaque ligne (voir §6).
-2. **Sélection** des langues à garder (`selectForImport`, voir §6.2).
-3. Pour chaque langue retenue, comparaison avec la base :
-   - nom déjà pris par une autre entrée → on **désambiguïse** (`Nom (id)`) ;
-   - données identiques (`sameGlottologData`) → **unchanged** ;
-   - absente en base → **insert** ;
-   - présente mais différente → **update**.
-4. `flush()`, insertion en lot des nouvelles (`persistNewInChunks`).
-5. **Suppression des familles orphelines** (`deleteOrphanFamilies`) : les
-   familles encore en base mais absentes du set retenu sont détachées de leurs
-   références puis supprimées.
-6. Retour d'un `GlottologSyncResultDto` : lignes source, retenues, insérées,
-   mises à jour, inchangées, total en base, durée.
-
-### Étape 5 — Mémorisation (fin)
-- `writeImportedHash(csv, newHash)` : on met à jour `.imported.sha256`.
-- `writeZenodoFingerprint(...)` : on met à jour `.zenodo.fingerprint`.
-  - Cas particulier : si l'API Zenodo était indisponible en début de cycle mais
-    que la sync a réussi, on **retente** un `fetchRemoteFingerprintQuietly` pour
-    rafraîchir la mémoire distante.
-- Stage `COMPLETED`, 100 %.
-
----
-
-## 6. Ce que fait la synchronisation en détail
-
-### 6.1 Normalisation des noms
-Avant comparaison/écriture, chaque nom de langue est normalisé
-(`normalizeLanguageName`) pour éviter les artefacts d'orthographe ASCII :
-
-- **Clics khoïsan** (ASCII → Unicode) :
-  - `//` → `ǁ`  (ex. `//Xegwi` → `ǁXegwi`)
-  - `/`  → `ǀ`
-  - `=/` → `ǂ`
-  - `!`  → `ǃ`
-- **Coup de glotte** : l'apostrophe ASCII `'` marquant un coup de glotte devient
-  le saltillo `ꞌ` (ex. `'Are'are` → `ꞌAreꞌare`), **en préservant** les
-  possessifs anglais (`Bird's`) et les élisions françaises (`d'Ivoire`).
-
-> Cette normalisation existe **des deux côtés** : dans le script Python (pour que
-> le CSV soit déjà propre) **et** dans `LanguageImportService` (filet de sécurité
-> pour les CSV plus anciens). C'est aussi la raison d'être des deux mémoires
-> séparées (§3.2) : une correction de normalisation modifie le CSV sans modifier
-> la source Zenodo.
-
-### 6.2 Sélection des langues (`selectForImport` / `select_for_import`)
-On ne garde pas tout Glottolog. On garde :
-- les **langues et dialectes ayant au moins un pays** ;
-- **toutes leurs familles ancêtres** (remontée des chaînes `family_id` et
-  `parent_id`), pour permettre le regroupement sur la carte et dans le catalogue.
-
-On exclut le reste (dialectes sans pays, familles orphelines, etc.). Le script
-Python applique **exactement la même logique** que le backend Java, pour que le
-CSV livré et ce que la base attend soient cohérents.
-
-### 6.3 Suppression des familles orphelines
-Après l'écriture, `deleteOrphanFamilies` :
-1. liste les familles en base absentes du set retenu ;
-2. **détache** toutes les références (`familyId` / `parentId`) qui pointent vers
-   ces orphelines — y compris entre orphelines — pour ne pas violer les
-   contraintes ;
-3. supprime les familles orphelines.
-
----
-
-## 7. La double vérification côté script Python
-
-`backend/scripts/download_glottolog_languoid.py` ne se contente pas d'obéir : il
-refait **sa propre** optimisation avant tout gros travail.
-
-1. `fetch_zenodo_fingerprint(...)` : petit appel API Zenodo (métadonnées).
-2. `read_local_fingerprint(output)` : lit le `.zenodo.fingerprint`.
-3. Si `version`, `recordId`, `checksum` concordent **et** que le CSV existe et
-   n'est pas vide → il imprime `GLOTTOLOG_SOURCE_UNCHANGED=1` et **s'arrête sans
-   rien télécharger**.
-4. Sinon : téléchargement (`download_zip`), décompression, lecture des CSV CLDF,
-   `build_languoid_rows`, filtrage (`select_for_import`), écriture du CSV, puis
-   `write_local_fingerprint(...)`.
-
-Il y a donc **deux gardes-fous Zenodo** (backend + script). Le backend décide
-souvent de ne même pas lancer le script (`skipDownload`) ; mais si le script est
-lancé quand même, il a son propre court-circuit.
-
----
-
-## 8. Tous les cas possibles
-
-| # | Situation | Zenodo checksum | SHA-256 du CSV | Résultat |
-|---|-----------|-----------------|----------------|----------|
-| 1 | **Rien n'a changé** | identique | identique | Aucun download, aucune écriture DB. Stage `SOURCE_UNCHANGED`. Réponse en ms. |
-| 2 | **Nouvelle release Glottolog** | différent | (recalculé, différent) | Download + décompression + régénération CSV + sync complète en base. |
-| 3 | **Correction locale du CSV** (ex. normalisation clics) | identique | différent | `skipDownload = true`, **mais** sync en base car le CSV a changé. |
-| 4 | **Base vide** (`databaseCount = 0`) | quelconque | quelconque | On force la sync même si les hash concordent (rien à « sauter » : la base doit être peuplée). |
-| 5 | **API Zenodo indisponible** au début | inconnu (`null`) | — | `skipDownload = false` → on lance le script (qui peut lui-même court-circuiter). Après succès, on **retente** de lire le checksum pour rafraîchir la mémoire. |
-| 6 | **Script relancé, source inchangée** | identique | identique | Le script imprime `GLOTTOLOG_SOURCE_UNCHANGED=1` ; le backend voit un CSV inchangé → `unchangedResult`. |
-| 7 | **CSV manquant / vide après download** | — | — | Erreur `502 BAD_GATEWAY`. |
-| 8 | **Update désactivé sur le serveur** | — | — | Erreur `503 SERVICE_UNAVAILABLE` dès le départ. |
-| 9 | **Familles devenues orphelines** | — | — | Détachées puis supprimées en fin de sync. |
-
----
-
-## 9. Déclenchement : manuel et automatique
-
-### Manuel (admin)
-L'admin lance un import depuis le dashboard → `GlottologUpdateJobService.startJob(user)` :
-- refuse de démarrer un 2ᵉ job si un est déjà en cours (un seul thread dédié) ;
-- enregistre une ligne d'historique `RUNNING` (`recordUpdateStarted`) ;
-- exécute `downloadAndSync` en tâche de fond et publie la progression (stages +
-  logs, max 12 lignes conservées) ;
-- à la fin : `recordUpdateSucceeded` ou `recordUpdateFailed`.
-
-### Automatique (planifié)
-Dans **Schedule**, l'admin active l'auto-update et choisit une fréquence
-(2 semaines, 1 mois, …). `GlottologScheduledUpdateService.runDueUpdate()`
-vérifie périodiquement (toutes les heures) si
-`dernier_succès + fréquence ≤ maintenant` ; si oui, il lance
-`startJob("system:auto-glottolog")` — le même job que le bouton manuel.
-
----
-
-## 10. Fichiers de référence
+## 11. Fichiers de référence
 
 | Fichier | Rôle |
 |---------|------|
-| `backend/scripts/download_glottolog_languoid.py` | Download + filtrage + génération du CSV + court-circuit Zenodo. |
-| `backend/src/main/java/org/titiplex/service/GlottologUpdateService.java` | Orchestration, checks checksum/hash, décisions skip. |
-| `backend/src/main/java/org/titiplex/service/LanguageImportService.java` | Lecture CSV, normalisation, sélection, écriture DB. |
-| `backend/src/main/java/org/titiplex/service/GlottologUpdateJobService.java` | Exécution asynchrone + progression. |
-| `backend/src/main/java/org/titiplex/service/GlottologScheduledUpdateService.java` | Déclenchement planifié. |
-| `backend/src/main/java/org/titiplex/service/GlottologAdminService.java` | Réglages + historique. |
-| `backend/data/glottolog/languoid.csv` | Le CSV filtré courant. |
-| `backend/data/glottolog/languoid.csv.zenodo.fingerprint` | Mémoire de la source distante (checksum MD5 Zenodo). |
-| `backend/data/glottolog/languoid.csv.imported.sha256` | Mémoire du dernier CSV importé (SHA-256). |
+| `backend/scripts/glottolog_worker/worker.py` | Boucle, choix du travail, verrou, relances. |
+| `backend/scripts/glottolog_worker/pipeline.py` | Étapes de l'import. |
+| `backend/scripts/glottolog_worker/db.py` | Accès PostgreSQL. |
+| `backend/scripts/glottolog_worker/config.py` | Lecture des réglages et des `.env`. |
+| `backend/scripts/glottolog_worker/notify.py` | Emails à l'admin. |
+| `backend/scripts/download_glottolog_languoid.py` | Zenodo, CLDF, normalisation, sélection. |
+| `backend/src/main/java/org/titiplex/service/GlottologAdminService.java` | Réglages, demandes, historique côté Java. |
+| `backend/src/main/java/org/titiplex/service/GlottologPythonBootstrapService.java` | Import au démarrage. |
+| `backend/src/main/resources/db/migration/V2__indexes_and_glottolog_wake_trigger.sql` | Trigger `glottolog_wake`. |

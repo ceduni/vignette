@@ -32,6 +32,23 @@ export function fetchLanguage(id) {
     return apiFetch(`/api/languages/${id}`);
 }
 
+/**
+ * Names of the given languages, as `{id: name}`, fetched one by one so it works whatever the
+ * catalogue size. A language that cannot be loaded keeps its id as name.
+ */
+export async function fetchLanguageNames(ids) {
+    const uniqueIds = [...new Set((ids ?? []).filter(Boolean).map(String))];
+    const entries = await Promise.all(uniqueIds.map(async (id) => {
+        try {
+            const language = await fetchLanguage(id);
+            return [id, language?.name || id];
+        } catch {
+            return [id, id];
+        }
+    }));
+    return Object.fromEntries(entries);
+}
+
 export function fetchLanguageScenarios(id) {
     return apiFetch(`/api/languages/${id}/scenarios`);
 }

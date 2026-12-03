@@ -2,7 +2,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {RouterLink} from "vue-router";
 import {fetchScenarios, fetchScenarioThumbnails} from "../api/scenarios";
-import {fetchLanguages} from "../api/languages";
+import {fetchLanguageNames} from "../api/languages";
 import {buildApiUrl} from "../api/rest";
 import {useDebouncedRef} from "../composables/useDebouncedRef";
 import BaseLoader from "../components/ui/BaseLoader.vue";
@@ -26,9 +26,14 @@ const languageNameMap = ref({}); // { languageId: languageName }
 const error = ref("");
 const loading = ref(false);
 
+/** Lower case, accents removed: "Français" matches "francais". */
+function normalizeText(value) {
+  return String(value ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+}
+
 const {source: search, debounced} = useDebouncedRef("", 250);
 const effectiveSearch = ref("");
-watch(debounced, (v) => { effectiveSearch.value = v.trim().toLowerCase(); });
+watch(debounced, (v) => { effectiveSearch.value = normalizeText(v); });
 
 const languageFilter = ref("");
 const { openReader, activeScenario, closeReader } = useScenarioReader();
@@ -121,15 +126,18 @@ function languageName(id) {
 
 const filtered = computed(() => {
   const q = effectiveSearch.value;
-  const lang = languageFilter.value.trim().toLowerCase();
+  const lang = normalizeText(languageFilter.value);
   return scenarios.value.filter(s => {
     const matchesSearch = !q || [
-      s.title ?? "",
-      s.authorUsername ?? "",
-      s.description ?? "",
-      ...(s.tags ?? []).map(String),
-    ].some(v => v.toLowerCase().includes(q));
-    const matchesLang = !lang || languageName(s.languageId).toLowerCase().includes(lang);
+      s.title,
+      s.authorUsername,
+      s.description,
+      ...(s.tags ?? []),
+    ].some(v => normalizeText(v).includes(q));
+    // Name ("Tachelhit") or Glottolog id ("tach1250")
+    const matchesLang = !lang
+        || normalizeText(languageName(s.languageId)).includes(lang)
+        || normalizeText(s.languageId).includes(lang);
     return matchesSearch && matchesLang;
   });
 });
@@ -155,32 +163,26 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [data, languages] = await Promise.all([
-      fetchScenarios(),
-      fetchLanguages().catch(() => []),
-    ]);
-
-    const langList = Array.isArray(languages) ? languages : (languages.content ?? []);
-    const langMap = {};
-    for (const l of langList) {
-      langMap[String(l.id)] = l.name ?? String(l.id);
-    }
-    languageNameMap.value = langMap;
-
+    const data = await fetchScenarios();
     const all = Array.isArray(data) ? data : (data.content ?? []);
     scenarios.value = all.filter(s => s.visibilityStatus === "PUBLISHED");
 
+    // Only the languages used by these scenarios: the catalogue is too large to load whole
+    const namesLoaded = fetchLanguageNames(scenarios.value.map(s => s.languageId))
+        .then((names) => { languageNameMap.value = names; });
+
     const map = {};
-    await Promise.all(
-      scenarios.value.map(async (s) => {
+    await Promise.all([
+      namesLoaded,
+      ...scenarios.value.map(async (s) => {
         try {
           const thumbs = await fetchScenarioThumbnails(s.id);
           map[s.id] = thumbs?.[0]?.id ?? null;
         } catch {
           map[s.id] = null;
         }
-      })
-    );
+      }),
+    ]);
     previewMap.value = map;
   } catch (e) {
     error.value = e.message;
@@ -242,7 +244,7 @@ onMounted(load);
 
     <div class="sc-meta" v-if="!loading && !error">
       <span>{{ filtered.length }} scenario{{ filtered.length !== 1 ? 's' : '' }}</span>
-      <span v-if="filtered.length !== scenarios.value?.length" class="sc-meta__filtered">
+      <span v-if="filtered.length !== scenarios.length" class="sc-meta__filtered">
         · filtered from {{ scenarios.length }} total
       </span>
     </div>

@@ -4,11 +4,11 @@ Télécharge les données Glottolog et produit le fichier languoid.csv pour Vign
 
 Glottolog ne propose pas directement un fichier languoid.csv.
 On récupère donc la release officielle CLDF sur Zenodo (languages.csv + values.csv),
-on la convertit au format attendu par le backend Java, puis on écrit le CSV final.
+on la convertit en une ligne par languoid, puis on écrit le CSV final.
+Le worker (glottolog_worker) réutilise ces fonctions pour importer directement en base.
 
 Par défaut, on n'exporte que les langues utiles à Vignette (~14 000 lignes) :
 langues et dialectes avec au moins un pays, plus leurs familles ancêtres pour le regroupement.
-(Même logique que LanguageImportService.selectForImport côté Java.)
 
 Usage :
     python3 scripts/download_glottolog_languoid.py
@@ -476,7 +476,7 @@ def follow_parent_chain(
 
 def select_for_import(rows: list[dict[str, str]]) -> list[dict[str, str]]:
     """
-    Filtre les lignes comme le fait le backend Java (LanguageImportService).
+    Choisit les lignes à importer en base.
 
     On garde :
     - les langues et dialectes qui ont au moins un pays ;

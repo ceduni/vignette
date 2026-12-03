@@ -2,7 +2,7 @@
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import {RouterLink} from "vue-router";
 import {fetchScenariosByAuthor, fetchScenarioThumbnails} from "../api/scenarios";
-import {fetchLanguages} from "../api/languages";
+import {fetchLanguageNames} from "../api/languages";
 import {buildApiUrl} from "../api/rest";
 import BaseLoader from "../components/ui/BaseLoader.vue";
 import BaseAlert from "../components/ui/BaseAlert.vue";
@@ -107,31 +107,25 @@ async function load() {
   error.value = "";
   notFound.value = false;
   try {
-    const [data, languages] = await Promise.all([
-      fetchScenariosByAuthor(props.username),
-      fetchLanguages().catch(() => []),
-    ]);
-
-    const langList = Array.isArray(languages) ? languages : (languages.content ?? []);
-    const langMap = {};
-    for (const l of langList) {
-      langMap[String(l.id)] = l.name ?? String(l.id);
-    }
-    languageNameMap.value = langMap;
-
+    const data = await fetchScenariosByAuthor(props.username);
     scenarios.value = Array.isArray(data) ? data : (data.content ?? []);
 
+    // Only the languages used by these scenarios: the catalogue is too large to load whole
+    const namesLoaded = fetchLanguageNames(scenarios.value.map(s => s.languageId))
+        .then((names) => { languageNameMap.value = names; });
+
     const map = {};
-    await Promise.all(
-        scenarios.value.map(async (s) => {
-          try {
-            const thumbs = await fetchScenarioThumbnails(s.id);
-            map[s.id] = thumbs?.[0]?.id ?? null;
-          } catch {
-            map[s.id] = null;
-          }
-        })
-    );
+    await Promise.all([
+      namesLoaded,
+      ...scenarios.value.map(async (s) => {
+        try {
+          const thumbs = await fetchScenarioThumbnails(s.id);
+          map[s.id] = thumbs?.[0]?.id ?? null;
+        } catch {
+          map[s.id] = null;
+        }
+      }),
+    ]);
     previewMap.value = map;
   } catch (e) {
     if (e.message === "User not found") {

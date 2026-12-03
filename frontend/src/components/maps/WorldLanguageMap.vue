@@ -11,13 +11,6 @@ import BaseAlert from "@/components/ui/BaseAlert.vue";
 const VIEWBOX_WIDTH = 1120;
 const VIEWBOX_HEIGHT = 590;
 
-const MOCK_CARD_TEMPLATES = [
-  {title: "Basic greetings", level: "Beginner", status: "Coming soon", type: "Vocabulary"},
-  {title: "Daily conversation", level: "Beginner", status: "Coming soon", type: "Dialogue"},
-  {title: "Travel essentials", level: "Intermediate", status: "Coming soon", type: "Vocabulary"},
-  {title: "Culture snapshots", level: "Intermediate", status: "Coming soon", type: "Listening"},
-];
-
 const loading = ref(false);
 const error = ref("");
 const hoveredIsoA3 = ref("");
@@ -88,22 +81,6 @@ const continueExploring = computed(() => {
       .slice(0, 4);
 });
 
-const learningCards = computed(() => {
-  if (!selectedCountry.value || !selectedLanguages.value.length) return [];
-
-  return selectedLanguages.value.slice(0, 4).map((language, index) => {
-    const template = MOCK_CARD_TEMPLATES[index % MOCK_CARD_TEMPLATES.length];
-
-    return {
-      title: template.title,
-      language: language.name || "Unknown language",
-      level: template.level,
-      status: template.status,
-      type: template.type,
-    };
-  });
-});
-
 function countryStateClass(isoA3) {
   return {
     "is-hovered": hoveredIsoA3.value === isoA3,
@@ -147,7 +124,7 @@ onMounted(loadCountryLanguageData);
         <p class="hero-kicker">Global language journey</p>
         <h1>Explore languages through the world map</h1>
         <p>
-          Select a country to reveal its languages and preview upcoming learning cards.
+          Select a country to reveal the languages spoken there.
           The map is your main navigation.
         </p>
       </div>
@@ -263,32 +240,12 @@ onMounted(loadCountryLanguageData);
             </div>
             <p v-else class="empty-state">No language data available for this country yet.</p>
           </section>
-
-          <section class="panel-block">
-            <h3>Learning cards</h3>
-            <div v-if="learningCards.length" class="learning-grid">
-              <article
-                  v-for="card in learningCards"
-                  :key="`${selectedCountry.isoA3}-${card.title}-${card.language}`"
-                  class="learning-card"
-              >
-                <p class="card-type">{{ card.type }}</p>
-                <h4>{{ card.title }}</h4>
-                <p class="card-language">{{ card.language }}</p>
-                <div class="card-meta">
-                  <span>{{ card.level }}</span>
-                  <span>{{ card.status }}</span>
-                </div>
-              </article>
-            </div>
-            <p v-else class="empty-state">No learning cards available yet.</p>
-          </section>
         </template>
 
         <template v-else>
           <h2>Choose a country</h2>
           <p class="hint">
-            Click on the world map to reveal local languages and temporary learning cards.
+            Click on the world map to reveal local languages.
           </p>
         </template>
       </aside>
@@ -582,8 +539,7 @@ onMounted(loadCountryLanguageData);
   font-size: 1rem;
 }
 
-.language-list,
-.learning-grid {
+.language-list {
   display: grid;
   gap: 0.65rem;
 }
@@ -601,8 +557,7 @@ onMounted(loadCountryLanguageData);
   box-shadow: 0 8px 18px rgba(91, 25, 40, 0.08);
 }
 
-.language-item h4,
-.learning-card h4 {
+.language-item h4 {
   margin: 0 0 0.32rem;
   font-size: 0.95rem;
 }
@@ -611,49 +566,6 @@ onMounted(loadCountryLanguageData);
   margin: 0.17rem 0;
   color: var(--explorer-soft-ink);
   font-size: 0.86rem;
-}
-
-.learning-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.learning-card {
-  padding: 0.72rem;
-  border-radius: 12px;
-  border: 1px solid var(--explorer-line);
-  background:
-      radial-gradient(circle at 20% 12%, rgba(59, 130, 246, 0.12), rgba(59, 130, 246, 0) 52%),
-      linear-gradient(180deg, #ffffff, #fff0ee);
-  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
-}
-
-.learning-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(91, 25, 40, 0.28);
-  box-shadow: 0 10px 20px rgba(15, 23, 42, 0.08);
-}
-
-.card-type {
-  margin: 0;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--primary, #5B1928);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.card-language {
-  margin: 0;
-  color: var(--primary, #5B1928);
-}
-
-.card-meta {
-  margin-top: 0.55rem;
-  display: flex;
-  justify-content: space-between;
-  gap: 0.4rem;
-  font-size: 0.78rem;
-  color: var(--explorer-soft-ink);
 }
 
 .exploration-sections {
@@ -726,10 +638,6 @@ onMounted(loadCountryLanguageData);
   .details-column {
     min-height: 0;
   }
-
-  .learning-grid {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 @media (max-width: 920px) {
@@ -761,10 +669,6 @@ onMounted(loadCountryLanguageData);
 
   .map-surface {
     min-height: 300px;
-  }
-
-  .learning-grid {
-    grid-template-columns: 1fr;
   }
 
   .hero-stats {
