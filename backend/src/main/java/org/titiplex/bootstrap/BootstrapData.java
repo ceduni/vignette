@@ -1,6 +1,8 @@
 package org.titiplex.bootstrap;
 
 import org.titiplex.util.Text;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -14,6 +16,8 @@ import org.titiplex.service.UserService;
 
 @Component
 public class BootstrapData implements ApplicationRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(BootstrapData.class);
 
     private final RolesService rolesService;
     private final UserService userService;
@@ -53,10 +57,7 @@ public class BootstrapData implements ApplicationRunner {
         bootstrapAdminAccount();
 
         if (!glottologProperties.isBootstrapImportEnabled()) {
-            System.out.println(
-                    "Language bootstrap at startup disabled "
-                            + "(app.glottolog.bootstrap-import-enabled=false)."
-            );
+            log.info("Language bootstrap at startup disabled (app.glottolog.bootstrap-import-enabled=false).");
             return;
         }
 
@@ -64,10 +65,7 @@ public class BootstrapData implements ApplicationRunner {
         try {
             glottologAdminService.getSettings();
         } catch (Exception ex) {
-            System.out.println(
-                    "Could not init Glottolog admin settings before Python bootstrap: "
-                            + ex.getMessage()
-            );
+            log.warn("Could not init Glottolog admin settings before Python bootstrap: {}", ex.getMessage());
         }
 
         // Empty DB only: run Python worker pipeline (Zenodo → PostgreSQL).
@@ -84,14 +82,14 @@ public class BootstrapData implements ApplicationRunner {
         String password = bootstrapAdminPassword == null ? "" : bootstrapAdminPassword;
 
         if (username.isEmpty() || email.isEmpty() || password.isBlank()) {
-            System.out.println("Bootstrap admin skipped: missing username, email, or password.");
+            log.warn("Bootstrap admin skipped: missing username, email, or password.");
             return;
         }
 
         User existingUser = userService.getUserByUsername(username);
         if (existingUser != null) {
             if (userService.grantAdminRole(existingUser)) {
-                System.out.println("Granted ROLE_ADMIN to existing bootstrap user: " + username);
+                log.info("Granted ROLE_ADMIN to existing bootstrap user: {}", username);
             }
             return;
         }
@@ -101,9 +99,9 @@ public class BootstrapData implements ApplicationRunner {
         try {
             User adminUser = userService.register(username, email, password);
             userService.grantAdminRole(adminUser);
-            System.out.println("Created bootstrap admin user: " + username);
+            log.info("Created bootstrap admin user: {}", username);
         } catch (IllegalArgumentException | IllegalStateException e) {
-            System.out.println("Bootstrap admin skipped: " + e.getMessage());
+            log.warn("Bootstrap admin skipped: {}", e.getMessage());
         }
     }
 

@@ -1,6 +1,8 @@
 package org.titiplex.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.titiplex.config.GlottologProperties;
 
@@ -22,6 +24,8 @@ import java.util.regex.Pattern;
  */
 @Service
 public class GlottologPythonBootstrapService {
+
+    private static final Logger log = LoggerFactory.getLogger(GlottologPythonBootstrapService.class);
 
     private static final Pattern PG_JDBC = Pattern.compile(
             "^jdbc:postgresql://([^:/]+)(?::(\\d+))?/([^?]+)"
@@ -52,50 +56,36 @@ public class GlottologPythonBootstrapService {
      */
     public boolean bootstrapIfEmpty() {
         if (languageService.count() > 0) {
-            System.out.println("Startup Python bootstrap: languages already present — skip.");
+            log.info("Startup Python bootstrap: languages already present, skipped.");
             return true;
         }
 
         if (datasourceUrl == null || !datasourceUrl.startsWith("jdbc:postgresql:")) {
-            System.out.println(
-                    "Startup Python bootstrap: skipped (not PostgreSQL). "
-                            + "Use a PostgreSQL datasource (profile dev), or run: "
-                            + "python3 -m glottolog_worker --bootstrap"
-            );
+            log.warn("Startup Python bootstrap: skipped (not PostgreSQL). "
+                    + "Use a PostgreSQL datasource (profile dev), or run: python3 -m glottolog_worker --bootstrap");
             return languageService.count() > 0;
         }
 
         Path repoRoot = resolveRepoRoot();
         Path scriptsDir = repoRoot.resolve("scripts");
         if (!Files.isDirectory(scriptsDir.resolve("glottolog_worker"))) {
-            System.out.println(
-                    "Startup Python bootstrap: package scripts/glottolog_worker not found under "
-                            + repoRoot
-            );
+            log.warn("Startup Python bootstrap: package scripts/glottolog_worker not found under {}", repoRoot);
             return false;
         }
 
-        System.out.println(
-                "Startup Python bootstrap: catalogue empty — launching "
-                        + "python -m glottolog_worker --bootstrap …"
-        );
+        log.info("Startup Python bootstrap: catalogue empty, launching python -m glottolog_worker --bootstrap");
 
         try {
             int exit = runWorkerBootstrap(scriptsDir);
             long count = languageService.count();
             if (exit == 0 && count > 0) {
-                System.out.println(
-                        "Startup Python bootstrap: OK — " + count + " languages in database."
-                );
+                log.info("Startup Python bootstrap: OK, {} languages in database.", count);
                 return true;
             }
-            System.out.println(
-                    "Startup Python bootstrap: finished with exit=" + exit
-                            + ", language count=" + count
-            );
+            log.warn("Startup Python bootstrap: finished with exit={}, language count={}", exit, count);
             return count > 0;
         } catch (Exception ex) {
-            System.out.println("Startup Python bootstrap failed: " + ex.getMessage());
+            log.error("Startup Python bootstrap failed: {}", ex.getMessage());
             return languageService.count() > 0;
         }
     }
@@ -120,7 +110,7 @@ public class GlottologPythonBootstrapService {
         )) {
             String line;
             while ((line = reader.readLine()) != null) {
-                System.out.println("[glottolog_worker] " + line);
+                log.info("[glottolog_worker] {}", line);
             }
         }
 

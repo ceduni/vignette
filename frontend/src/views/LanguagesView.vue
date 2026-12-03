@@ -212,25 +212,10 @@ function previewLanguageAudio(item) {
 
   const languageName = String(item?.name ?? "").trim() || languageId;
   stopPreviewAudio();
-  console.info("Language selected for preview audio", {languageId, languageName});
 
   fetchLanguagePreviewAudio(languageId)
       .then(async (preview) => {
         const audioUrl = buildApiUrl(preview.contentUrl);
-
-        console.info("Preview scenario selected", {
-          languageId,
-          scenarioId: preview.scenarioId,
-          scenarioTitle: preview.scenarioTitle,
-        });
-        console.info("Preview audio selected", {
-          languageId,
-          audioId: preview.id,
-          thumbnailId: preview.thumbnailId,
-          audioTitle: preview.title,
-        });
-        console.info("Preview audio URL", {languageId, audioUrl});
-
         const player = new Audio(audioUrl);
         previewAudioPlayer = player;
 
@@ -246,11 +231,8 @@ function previewLanguageAudio(item) {
           stopPreviewAudio();
         }, 10000);
       })
-      .catch((e) => {
-        console.info("No preview audio available", {
-          languageId,
-          message: e?.message || "",
-        });
+      .catch(() => {
+        // No audio for this language (or playback refused): show the "no preview" message
         if (previewAudioPlayer) {
           previewAudioPlayer.pause();
           previewAudioPlayer = null;

@@ -182,27 +182,6 @@ vi.mock("@/components/StudioRecorderPanel.vue", () => ({
     },
 }));
 
-vi.mock("@/components/AudioPanel.vue", () => ({
-    default: {
-        name: "AudioPanel",
-        props: ["selectedThumb", "audios", "activeAudioId", "activeAudioTitle", "playerState", "isOwner"],
-        emits: ["uploaded", "play-audio"],
-        template: `
-          <div class="audio-panel-stub">
-            <span class="audio-panel-thumb">{{ selectedThumb?.id ?? 'none' }}</span>
-            <span class="audio-panel-audios">{{ audios.length }}</span>
-            <button class="audio-panel-uploaded" @click="$emit('uploaded')">uploaded</button>
-            <button
-                class="audio-panel-play"
-                @click="$emit('play-audio', audios[0] || null)"
-            >
-              play
-            </button>
-          </div>
-        `,
-    },
-}));
-
 vi.mock("@/components/ui/BasePageHeader.vue", () => ({
     default: {
         name: "BasePageHeader",

@@ -21,7 +21,7 @@ export default defineConfig({
         globals: true,
         environment: "jsdom",
         setupFiles: ["./tests/setup.js"],
-        include: ["tests/unit/**/*.test.js"],
+        include: ["tests/unit/**/*.{test,spec}.{js,ts}"],
         css: true,
         clearMocks: true,
         restoreMocks: true,
@@ -29,7 +29,7 @@ export default defineConfig({
         coverage: {
             provider: "v8",
             reporter: ["text", "html"],
-            include: ["src/**/*.{js,vue}"],
+            include: ["src/**/*.{js,ts,vue}"],
             exclude: ["src/main.js"],
         },
     },

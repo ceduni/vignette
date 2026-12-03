@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {scenarioLocation} from '../../../src/utils/scenarioLocation';
+import {languagePosition, scenarioLocation} from '../../../src/utils/scenarioLocation';
 
 describe('story locations on the globe', () => {
     const languages = {french: {latitude: 48.86, longitude: 2.35}};
@@ -19,5 +19,22 @@ describe('story locations on the globe', () => {
         for (const location of [{latitude: null, longitude: 0}, {latitude: 91, longitude: 0}, {latitude: 0, longitude: 181}]) {
             expect(scenarioLocation({languageId: 'french', location}, languages)).toEqual([48.86, 2.35]);
         }
+    });
+});
+
+describe('language positions', () => {
+    it('uses the language coordinates when Glottolog has them', () => {
+        expect(languagePosition({latitude: 48, longitude: 2, countryIds: 'FR'})).toEqual({latitude: 48, longitude: 2});
+    });
+
+    it('falls back to the center of its first known country', () => {
+        // Mayo (Brazil) has no coordinates in Glottolog, only the country BR
+        expect(languagePosition({latitude: null, longitude: null, countryIds: 'BR'})).toEqual({latitude: -10, longitude: -55});
+        expect(languagePosition({countryIds: 'XX br'})).toEqual({latitude: -10, longitude: -55});
+    });
+
+    it('returns null when there is neither coordinates nor a known country', () => {
+        expect(languagePosition({countryIds: ''})).toBeNull();
+        expect(languagePosition(null)).toBeNull();
     });
 });

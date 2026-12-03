@@ -4,10 +4,6 @@ import {fetchLanguageNames} from "../../../src/api/languages.js";
 vi.mock("../../../src/api/rest.js", () => ({apiFetch: vi.fn()}));
 
 describe("fetchLanguageNames", () => {
-    beforeEach(() => {
-        apiFetch.mockReset();
-    });
-
     it("loads each distinct language once and maps id to name", async () => {
         apiFetch.mockImplementation(async (url) => ({
             "/api/languages/tach1250": {id: "tach1250", name: "Tachelhit"},

@@ -6,7 +6,7 @@ import { fetchLanguage } from '../api/languages'
 import { buildApiUrl } from '../api/rest'
 import { useScenarioReader } from '../composables/useScenarioReader'
 import ScenarioReaderModal from './scenario/ScenarioReaderModal.vue'
-import { scenarioLocation } from '../utils/scenarioLocation'
+import { languagePosition, scenarioLocation } from '../utils/scenarioLocation'
 
 const props = defineProps({
   speed: { type: Number, default: 0.003 },
@@ -57,8 +57,9 @@ async function loadData() {
       languageIds.map(async (id) => {
         try {
           const lang = await fetchLanguage(id)
-          if (lang.latitude != null && lang.longitude != null) {
-            langMap[id] = { latitude: lang.latitude, longitude: lang.longitude, name: lang.name }
+          const position = languagePosition(lang)
+          if (position) {
+            langMap[id] = { ...position, name: lang.name }
           }
         } catch {
         }
