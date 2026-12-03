@@ -24,7 +24,6 @@
 * [Tech stack](#tech-stack)
 * [Repository layout](#repository-layout)
 * [Quick start](#quick-start)
-* [Tests and build](#tests-and-build)
 * [Documentation](#documentation)
 * [Contributing](#contributing)
 
@@ -80,15 +79,6 @@ only creates or installs what is missing and stops a previous run first.
 
 To start each part by hand instead: [backend/README.md](backend/README.md) ·
 [frontend/README.md](frontend/README.md).
-
-## Tests and build
-
-| What | Command |
-|------|---------|
-| Backend tests (Docker must run) | `cd backend && mvn clean test` |
-| Frontend tests | `cd frontend && npm run test:run` (end-to-end: `npm run e2e`) |
-| Backend jar | `cd backend && mvn clean package` |
-| Frontend build | `cd frontend && npm run build` |
 
 ## Documentation
 
