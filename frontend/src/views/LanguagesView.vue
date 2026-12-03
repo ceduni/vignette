@@ -23,6 +23,7 @@ const refreshing = ref(false);
 const error = ref("");
 const page = ref(Number(route.query.page ?? 0));
 const totalPages = ref(0);
+const totalElements = ref(0);
 const PAGE_SIZE = 20;
 const languagesMenuOpen = ref(true);
 const countryBubbleOpen = ref(false);
@@ -46,9 +47,30 @@ const panelDrag = ref({
   pendingX: 0,
   pendingY: 0,
 });
-const visibleLevels = ref({
-  language: true,
-  dialect: false,
+const LEVEL_KEYS = ["language", "dialect"];
+const DEFAULT_LEVELS = ["language"];
+
+/**
+ * Active level filters, read from `?level=` so they survive the page change
+ * (the view is remounted on every route change, see App.vue `:key`).
+ * No param = default; `level=none` = nothing selected.
+ */
+function parseLevelQuery(raw) {
+  if (raw === undefined || raw === null) return [...DEFAULT_LEVELS];
+  const values = (Array.isArray(raw) ? raw : [raw]).map((value) => String(value).trim().toLowerCase());
+  return LEVEL_KEYS.filter((key) => values.includes(key));
+}
+
+function levelQueryValue(keys) {
+  if (!keys.length) return "none";
+  const sameAsDefault = keys.length === DEFAULT_LEVELS.length
+      && DEFAULT_LEVELS.every((key) => keys.includes(key));
+  return sameAsDefault ? undefined : keys;
+}
+
+const visibleLevels = computed(() => {
+  const active = parseLevelQuery(route.query.level);
+  return Object.fromEntries(LEVEL_KEYS.map((key) => [key, active.includes(key)]));
 });
 /** @type {import('vue').Ref<null | { mode: 'playing' | 'empty', languageName: string }>} */
 const audioPreviewUi = ref(null);
@@ -98,11 +120,12 @@ const filterOptions = computed(() => ([
   },
 ]));
 
-const filteredByLevel = computed(() => {
-  const activeKeys = Object.entries(visibleLevels.value)
-      .filter(([, isVisible]) => isVisible)
-      .map(([key]) => key);
+const activeLevelKeys = computed(() => Object.entries(visibleLevels.value)
+    .filter(([, isVisible]) => isVisible)
+    .map(([key]) => key));
 
+const filteredByLevel = computed(() => {
+  const activeKeys = activeLevelKeys.value;
   if (!activeKeys.length) return [];
 
   return languages.value.filter((item) => {
@@ -308,10 +331,20 @@ async function load() {
     if (search.value.trim()) {
       params.set("q", search.value.trim());
     }
+    // Level filter is applied server-side so each page holds 20 matching rows
+    // (dialects are rare: filtering a mixed page client-side often left 0 rows).
+    if (!activeLevelKeys.value.length) {
+      languages.value = [];
+      totalPages.value = 0;
+      totalElements.value = 0;
+      return;
+    }
+    activeLevelKeys.value.forEach((level) => params.append("level", level));
 
     const data = await fetchLanguages(params);
     languages.value = normalizeCatalogRows(data.content ?? []);
     totalPages.value = Number(data.totalPages ?? 0);
+    totalElements.value = Number(data.totalElements ?? 0);
     languageStore.setCatalogLanguages(languages.value);
   } catch (e) {
     error.value = e.message;
@@ -327,6 +360,7 @@ function updateRouteSearch(queryValue) {
     query: {
       q: queryValue.trim() || undefined,
       page: 0,
+      level: route.query.level,
     },
   });
 }
@@ -384,11 +418,19 @@ async function focusLanguageLocation(item) {
 }
 
 function toggleLevelVisibility(filterKey) {
-  visibleLevels.value = {
-    ...visibleLevels.value,
-    [filterKey]: !visibleLevels.value[filterKey],
-  };
-  goToPage(0);
+  const current = activeLevelKeys.value;
+  const next = current.includes(filterKey)
+      ? current.filter((key) => key !== filterKey)
+      : LEVEL_KEYS.filter((key) => key === filterKey || current.includes(key));
+
+  router.push({
+    path: "/languages",
+    query: {
+      ...route.query,
+      page: 0,
+      level: levelQueryValue(next),
+    },
+  });
 }
 
 function toggleLanguagesMenu() {
@@ -501,7 +543,7 @@ watch(
 );
 
 watch(
-    [() => route.query.q, () => route.query.page],
+    [() => route.query.q, () => route.query.page, () => route.query.level],
     load
 );
 onMounted(() => {
@@ -692,7 +734,7 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="results-meta">
-                <span class="results-count">{{ filteredLanguages.length }} result(s)</span>
+                <span class="results-count">{{ totalElements }} result(s)</span>
 
                 <div class="catalog-pager-inline" aria-label="Language pagination">
                   <button

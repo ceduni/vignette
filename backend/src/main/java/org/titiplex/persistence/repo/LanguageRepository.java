@@ -47,12 +47,19 @@ public interface LanguageRepository extends JpaRepository<Language, String> {
                or lower(l.name) like :pattern
                or lower(coalesce(f.name, '')) like :pattern
                or lower(coalesce(p.name, '')) like :pattern)
+              and (:allLevels = true or lower(l.level) in :levels)
             """)
     Page<Language> search(
             @Param("hasQuery") boolean hasQuery,
             @Param("pattern") String pattern,
+            @Param("allLevels") boolean allLevels,
+            @Param("levels") Collection<String> levels,
             Pageable pageable
     );
+
+    default Page<Language> search(boolean hasQuery, String pattern, Pageable pageable) {
+        return search(hasQuery, pattern, true, List.of("language"), pageable);
+    }
 
     List<Language> findAllByFamilyId(String familyId);
 

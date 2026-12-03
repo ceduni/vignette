@@ -89,9 +89,15 @@ public class LanguageApiController {
                     example = "25",
                     schema = @Schema(type = "integer", minimum = "1", defaultValue = "50")
             )
-            @RequestParam(defaultValue = "50") @Min(1) int size
+            @RequestParam(defaultValue = "50") @Min(1) int size,
+
+            @Parameter(
+                    description = "Levels to keep (e.g. language, dialect). Repeat the parameter for several; omit it for all.",
+                    example = "dialect"
+            )
+            @RequestParam(name = "level", required = false) List<String> levels
     ) {
-        Page<Language> p = languageService.listLanguages(q, page, size);
+        Page<Language> p = languageService.listLanguages(q, page, size, levels);
         return p.map(LanguageRowDto::from);
     }
 

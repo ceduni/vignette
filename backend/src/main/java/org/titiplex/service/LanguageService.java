@@ -51,13 +51,30 @@ public class LanguageService {
     }
 
     public Page<Language> listLanguages(String query, int page, int size) {
+        return listLanguages(query, page, size, List.of());
+    }
+
+    /**
+     * Paged catalogue search, optionally restricted to some levels ("language", "dialect").
+     * The level filter is applied in the query so pagination counts only the matching rows.
+     */
+    public Page<Language> listLanguages(String query, int page, int size, Collection<String> levels) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 200);
         Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by("name").ascending());
         boolean hasQuery = query != null && !query.isBlank();
         // Build LIKE pattern in Java — avoids PostgreSQL "lower(bytea)" with bound params.
         String pattern = hasQuery ? "%" + query.trim().toLowerCase(Locale.ROOT) + "%" : "%";
-        return repo.search(hasQuery, pattern, pageable);
+
+        List<String> normalizedLevels = levels == null ? List.of() : levels.stream()
+                .filter(level -> level != null && !level.isBlank())
+                .map(level -> level.trim().toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+        if (normalizedLevels.isEmpty()) {
+            return repo.search(hasQuery, pattern, pageable);
+        }
+        return repo.search(hasQuery, pattern, false, normalizedLevels, pageable);
     }
 
     public Page<LanguageDto> listLanguagesDto(int page, int size) {

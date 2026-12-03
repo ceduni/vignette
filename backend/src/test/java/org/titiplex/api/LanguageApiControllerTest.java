@@ -52,9 +52,9 @@ class LanguageApiControllerTest {
 
         Page<Language> page = new PageImpl<>(List.of(language));
 
-        when(languageService.listLanguages("chu", 0, 10)).thenReturn(page);
+        when(languageService.listLanguages("chu", 0, 10, null)).thenReturn(page);
 
-        Page<LanguageRowDto> result = controller.list("chu", 0, 10);
+        Page<LanguageRowDto> result = controller.list("chu", 0, 10, null);
 
         assertEquals(1, result.getContent().size());
         LanguageRowDto dto = result.getContent().get(0);
