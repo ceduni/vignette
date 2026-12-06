@@ -1,0 +1,10 @@
+target
+data
+*.log
+.env
+**/.env
+**/__pycache__
+**/*.pyc
+.idea
+*.iml
+qodana.yaml
