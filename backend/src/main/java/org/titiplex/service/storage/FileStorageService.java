@@ -1,8 +1,8 @@
 package org.titiplex.service.storage;
 
 import jakarta.annotation.PostConstruct;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -14,14 +14,23 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
 
+/**
+ * Validates and names uploads (content-addressed by SHA-256), then hands the bytes to a
+ * {@link BlobStore}: the local disk by default, or Supabase Storage ({@code app.storage.type}).
+ */
 @Service
 public class FileStorageService {
+
+    private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
 
     private static final String SVG = "image/svg+xml";
     /** An SVG is parsed in memory to be sanitized, so it gets a tighter limit than other uploads. */
@@ -52,7 +61,7 @@ public class FileStorageService {
     );
 
     private final StorageProperties properties;
-    private Path root;
+    private BlobStore blobs;
 
     public FileStorageService(StorageProperties properties) {
         this.properties = properties;
@@ -60,8 +69,19 @@ public class FileStorageService {
 
     @PostConstruct
     void init() throws IOException {
-        this.root = properties.getRoot().toAbsolutePath().normalize();
-        Files.createDirectories(root);
+        String type = properties.getType() == null ? "local" : properties.getType().trim().toLowerCase(Locale.ROOT);
+        switch (type) {
+            case "local", "" -> this.blobs = new LocalBlobStore(properties.getRoot());
+            case "supabase" -> {
+                SupabaseBlobStore supabase = new SupabaseBlobStore(
+                        properties.getSupabaseUrl(), properties.getSupabaseKey(), properties.getBucket());
+                supabase.ensureBucket();
+                this.blobs = supabase;
+            }
+            default -> throw new IllegalStateException("unknown app.storage.type: " + properties.getType()
+                    + " (use local or supabase)");
+        }
+        log.info("File storage: {}", type.isEmpty() ? "local" : type);
     }
 
     public StoredFile storeThumbnail(MultipartFile file, long scenarioId) throws Exception {
@@ -81,7 +101,6 @@ public class FileStorageService {
             throw new IllegalArgumentException("file is empty");
         }
 
-        Files.createDirectories(root);
         String contentType = normalizeContentType(file.getContentType());
         boolean svg = allowSvg && SVG.equals(contentType);
         String extension = svg ? ".svg" : EXTENSIONS.get(contentType);
@@ -89,7 +108,7 @@ public class FileStorageService {
             throw new IllegalArgumentException("unsupported content type: " + contentType);
         }
 
-        Path tmp = Files.createTempFile(root, "upload-", ".tmp");
+        Path tmp = Files.createTempFile(blobs.stagingDir(), "upload-", ".tmp");
 
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         long size;
@@ -108,18 +127,8 @@ public class FileStorageService {
                 + "/" + sha256.substring(2, 4)
                 + "/" + sha256 + extension;
 
-        Path finalPath = resolve(relativePath);
-        Files.createDirectories(finalPath.getParent());
-
-        if (Files.notExists(finalPath)) {
-            try {
-                Files.move(tmp, finalPath, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ignored) {
-                Files.move(tmp, finalPath, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } else {
-            Files.deleteIfExists(tmp);
-        }
+        // The store takes ownership of tmp (moves or deletes it).
+        blobs.put(relativePath, tmp, contentType);
 
         return new StoredFile(
                 relativePath.replace('\\', '/'),
@@ -139,24 +148,15 @@ public class FileStorageService {
     }
 
     public MediaContent load(String relativePath, String contentType, String sha256) {
-        Path path = resolve(relativePath);
-        if (!Files.exists(path) || !Files.isRegularFile(path)) {
-            throw new IllegalArgumentException("stored file not found");
-        }
-
-        Resource resource = new FileSystemResource(path.toFile());
-        try {
-            return new MediaContent(resource, contentType, Files.size(path), "\"" + sha256 + "\"");
-        } catch (IOException e) {
-            throw new IllegalStateException("cannot read stored file metadata", e);
-        }
+        return blobs.load(relativePath, contentType, "\"" + sha256 + "\"");
     }
 
     public void deleteQuietly(String relativePath) {
         if (relativePath == null || relativePath.isBlank()) return;
         try {
-            Files.deleteIfExists(resolve(relativePath));
-        } catch (IOException ignored) {
+            blobs.delete(relativePath);
+        } catch (Exception e) {
+            log.debug("Could not delete stored file {}: {}", relativePath, e.getMessage());
         }
     }
 
@@ -171,14 +171,6 @@ public class FileStorageService {
                 deleteQuietly(relativePath);
             }
         });
-    }
-
-    private Path resolve(String relativePath) {
-        Path resolved = root.resolve(relativePath).normalize();
-        if (!resolved.startsWith(root)) {
-            throw new IllegalArgumentException("invalid storage path");
-        }
-        return resolved;
     }
 
     private String normalizeContentType(String contentType) {

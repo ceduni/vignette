@@ -32,17 +32,25 @@ RUN python3 -m venv /opt/venv \
 COPY scripts ./scripts
 COPY --from=build /build/target/projet-info.jar ./app.jar
 
-# Uploaded files (audio, thumbnails). Render's disk is wiped on each deploy:
-# mount a Render Disk here, or point APP_STORAGE_ROOT elsewhere.
+# Uploaded files (audio, thumbnails) when APP_STORAGE_TYPE=local. Render's disk is
+# wiped on every restart: there, set APP_STORAGE_TYPE=supabase (+ SUPABASE_URL,
+# SUPABASE_SERVICE_ROLE_KEY) to keep them in Supabase Storage instead.
 RUN mkdir -p /app/data/storage \
     && useradd --system --no-create-home vignette \
     && chown -R vignette /app
 USER vignette
 
+# Memory: Render's free instance has 512 MB for the whole container. The heap is
+# only part of a JVM's footprint (metaspace for Spring/Hibernate classes, code
+# cache, thread stacks), so everything is capped to stay well under the limit;
+# above it Render kills the process without any Java error in the logs.
 ENV APP_GLOTTOLOG_PYTHON=/opt/venv/bin/python \
     APP_STORAGE_ROOT=/app/data/storage \
     SPRING_PROFILES_ACTIVE=prod \
-    JAVA_OPTS="-XX:MaxRAMPercentage=75"
+    SERVER_TOMCAT_THREADS_MAX=40 \
+    SPRING_JMX_ENABLED=false \
+    MALLOC_ARENA_MAX=2 \
+    JAVA_OPTS="-Xmx200m -Xss512k -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=40m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
 
 # Render injects PORT; application-prod.properties reads it (default 8081).
 EXPOSE 8081
